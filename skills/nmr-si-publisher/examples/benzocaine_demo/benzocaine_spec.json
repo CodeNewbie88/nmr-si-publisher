@@ -39,14 +39,14 @@
       {"b": "C8", "e": "C9", "order": 1, "cosy": true}
     ],
     "carbon_numbers": [
-      {"text": "1", "x":  19.0, "y":   3.2},
+      {"text": "1", "x":  18.4, "y":   4.2},
       {"text": "2", "x":   8.2, "y": -17.4},
       {"text": "3", "x":  -8.2, "y": -17.4},
       {"text": "4", "x": -18.2, "y":  -5.4},
       {"text": "5", "x":  -8.2, "y":  17.6},
       {"text": "6", "x":   8.2, "y":  17.6},
       {"text": "7", "x":  26.9, "y":  -1.0},
-      {"text": "8", "x":  51.8, "y": -12.6},
+      {"text": "8", "x":  53.4, "y": -12.6},
       {"text": "9", "x":  68.2, "y":   1.2}
     ],
     "hmbc_arrows": [
@@ -59,8 +59,8 @@
     ],
     "noesy_arrows": [],
     "shift_annotations": [
-      {"text": "5.95",  "kind": "H", "atom": "N4", "dx": -6.0, "dy": -11.0, "align": "Center"},
-      {"text": "153.2", "kind": "C", "atom": "C4", "dx": -4.5, "dy":  10.5, "align": "Right"},
+      {"text": "5.95",  "kind": "H", "atom": "N4", "dx": -6.0, "dy": -10.5, "align": "Center"},
+      {"text": "153.2", "kind": "C", "atom": "C4", "dx": -5.0, "dy":  10.2, "align": "Center"},
       {"text": "112.9", "kind": "C", "atom": "C3", "dx": -4.5, "dy": -13.0, "align": "Center"},
       {"text": "6.56",  "kind": "H", "atom": "C3", "dx": -4.5, "dy": -20.5, "align": "Center"},
       {"text": "131.2", "kind": "C", "atom": "C2", "dx":  2.5, "dy": -13.0, "align": "Center"},
@@ -69,10 +69,10 @@
       {"text": "6.56",  "kind": "H", "atom": "C5", "dx": -4.5, "dy":  20.5, "align": "Center"},
       {"text": "131.2", "kind": "C", "atom": "C6", "dx":  4.5, "dy":  13.0, "align": "Center"},
       {"text": "7.64",  "kind": "H", "atom": "C6", "dx":  4.5, "dy":  20.5, "align": "Center"},
-      {"text": "116.4", "kind": "C", "atom": "C1", "dx":  9.5, "dy":  11.5, "align": "Left"},
-      {"text": "165.8", "kind": "C", "atom": "O1", "dx":  2.5, "dy": -11.5, "align": "Center"},
-      {"text": "59.8",  "kind": "C", "atom": "C8", "dx":  0.0, "dy": -13.5, "align": "Center"},
-      {"text": "4.20",  "kind": "H", "atom": "C8", "dx":  0.0, "dy": -21.0, "align": "Center"},
+      {"text": "116.4", "kind": "C", "atom": "C1", "dx":  6.8, "dy":  11.8, "align": "Center"},
+      {"text": "165.8", "kind": "C", "atom": "C7", "dx":  4.2, "dy":  -5.6, "align": "Left"},
+      {"text": "59.8",  "kind": "C", "atom": "C8", "dx":  4.2, "dy": -13.2, "align": "Center"},
+      {"text": "4.20",  "kind": "H", "atom": "C8", "dx":  4.2, "dy": -20.7, "align": "Center"},
       {"text": "14.4",  "kind": "C", "atom": "C9", "dx":  0.0, "dy":  10.5, "align": "Center"},
       {"text": "1.27",  "kind": "H", "atom": "C9", "dx":  0.0, "dy":  18.0, "align": "Center"}
     ]

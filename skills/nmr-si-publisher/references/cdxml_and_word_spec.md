@@ -54,7 +54,7 @@ All 5 panels live cleanly spaced in a **2-column × 3-row** layout on Page 1 (`5
 5. **Row 3 Left (Panel 5)**: Pure black carbon-numbered structure **with verified chemical shift annotations** placed cleanly next to each corresponding atom:
    - **13C chemical shifts**: Black (`color="0"`, `#000000`), `Arial 6.5 pt`, 1 decimal place (e.g., `165.8`, `59.8`).
    - **1H chemical shifts**: Blue (`color="8"`, `#0000FF`), `Arial 6.5 pt`, 2 decimal places (e.g., `7.64`, `4.20`; diastereotopic `CH2` formatted as `1.81 / 1.63`; exchangeable `OH`/`NH2` placed cleanly next to their heteroatoms).
-   - Every shift text node MUST carry `InterpretChemically="no"` and be offset away from both the bond lines and the `6 pt` carbon number so zero overlap occurs.
+   - Every shift text node MUST carry `InterpretChemically="no"` and be anchored immediately adjacent to its **own** atom vertex (NEVER place a carbonyl `13C` shift above the carbonyl `=O` oxygen or a ring-carbon `13C` shift under a substituent heteroatom like `NH2`/`OH` where it visually appears assigned to the heteroatom; only exchangeable `1H` shifts such as `OH`/`NH`/`NH2` sit next to their heteroatoms), offset cleanly from both bond lines and the `6 pt` carbon number with zero overlap.
    - Place a compact pure-ASCII color key (`13C shift (ppm)` in black, `1H shift (ppm)` in blue) neatly to the right of Panel 5.
 
 ### Curved Arrow Sign Convention in CDXML

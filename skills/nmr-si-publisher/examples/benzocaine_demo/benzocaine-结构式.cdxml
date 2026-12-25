@@ -122,14 +122,14 @@
   <b id="150" Z="60" B="137" E="138" BS="N"/>
   <b id="151" Z="61" B="138" E="139" BS="N"/>
 </fragment>
-<t id="152" p="320.38 100.40" BoundingBox="320.38 95.00 323.98 101.90" Z="62" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">1</s></t>
+<t id="152" p="319.78 101.40" BoundingBox="319.78 96.00 323.38 102.90" Z="62" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">1</s></t>
 <t id="153" p="309.58 79.80" BoundingBox="309.58 74.40 313.18 81.30" Z="63" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">2</s></t>
 <t id="154" p="293.18 79.80" BoundingBox="293.18 74.40 296.78 81.30" Z="64" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">3</s></t>
 <t id="155" p="283.18 91.80" BoundingBox="283.18 86.40 286.78 93.30" Z="65" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">4</s></t>
 <t id="156" p="293.18 114.80" BoundingBox="293.18 109.40 296.78 116.30" Z="66" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">5</s></t>
 <t id="157" p="309.58 114.80" BoundingBox="309.58 109.40 313.18 116.30" Z="67" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">6</s></t>
 <t id="158" p="328.28 96.20" BoundingBox="328.28 90.80 331.88 97.70" Z="68" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">7</s></t>
-<t id="159" p="353.18 84.60" BoundingBox="353.18 79.20 356.78 86.10" Z="69" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">8</s></t>
+<t id="159" p="354.78 84.60" BoundingBox="354.78 79.20 358.38 86.10" Z="69" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">8</s></t>
 <t id="160" p="369.58 98.40" BoundingBox="369.58 93.00 373.18 99.90" Z="70" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">9</s></t>
 <t id="161" p="321.08 131.00" BoundingBox="301.08 122.00 341.08 133.50" Z="71" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="10" color="0" face="1">1</s></t>
 <fragment id="162" BoundingBox="78.20 210.40 193.28 260.47" Z="72">
@@ -158,14 +158,14 @@
   <b id="185" Z="95" B="172" E="173" BS="N"/>
   <b id="186" Z="96" B="173" E="174" BS="N"/>
 </fragment>
-<t id="187" p="132.30 245.40" BoundingBox="132.30 240.00 135.90 246.90" Z="97" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">1</s></t>
+<t id="187" p="131.70 246.40" BoundingBox="131.70 241.00 135.30 247.90" Z="97" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">1</s></t>
 <t id="188" p="121.50 224.80" BoundingBox="121.50 219.40 125.10 226.30" Z="98" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">2</s></t>
 <t id="189" p="105.10 224.80" BoundingBox="105.10 219.40 108.70 226.30" Z="99" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">3</s></t>
 <t id="190" p="95.10 236.80" BoundingBox="95.10 231.40 98.70 238.30" Z="100" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">4</s></t>
 <t id="191" p="105.10 259.80" BoundingBox="105.10 254.40 108.70 261.30" Z="101" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">5</s></t>
 <t id="192" p="121.50 259.80" BoundingBox="121.50 254.40 125.10 261.30" Z="102" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">6</s></t>
 <t id="193" p="140.20 241.20" BoundingBox="140.20 235.80 143.80 242.70" Z="103" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">7</s></t>
-<t id="194" p="165.10 229.60" BoundingBox="165.10 224.20 168.70 231.10" Z="104" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">8</s></t>
+<t id="194" p="166.70 229.60" BoundingBox="166.70 224.20 170.30 231.10" Z="104" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">8</s></t>
 <t id="195" p="181.50 243.40" BoundingBox="181.50 238.00 185.10 244.90" Z="105" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">9</s></t>
 <t id="196" p="133.00 276.00" BoundingBox="113.00 267.00 153.00 278.50" Z="106" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="10" color="0" face="1">1</s></t>
 <fragment id="197" BoundingBox="266.28 210.40 381.36 260.47" Z="107">
@@ -231,17 +231,17 @@
   <b id="256" Z="166" B="243" E="244" BS="N"/>
   <b id="257" Z="167" B="244" E="245" BS="N"/>
 </fragment>
-<t id="258" p="137.30 406.40" BoundingBox="137.30 401.00 140.90 407.90" Z="168" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">1</s></t>
+<t id="258" p="136.70 407.40" BoundingBox="136.70 402.00 140.30 408.90" Z="168" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">1</s></t>
 <t id="259" p="126.50 385.80" BoundingBox="126.50 380.40 130.10 387.30" Z="169" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">2</s></t>
 <t id="260" p="110.10 385.80" BoundingBox="110.10 380.40 113.70 387.30" Z="170" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">3</s></t>
 <t id="261" p="100.10 397.80" BoundingBox="100.10 392.40 103.70 399.30" Z="171" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">4</s></t>
 <t id="262" p="110.10 420.80" BoundingBox="110.10 415.40 113.70 422.30" Z="172" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">5</s></t>
 <t id="263" p="126.50 420.80" BoundingBox="126.50 415.40 130.10 422.30" Z="173" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">6</s></t>
 <t id="264" p="145.20 402.20" BoundingBox="145.20 396.80 148.80 403.70" Z="174" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">7</s></t>
-<t id="265" p="170.10 390.60" BoundingBox="170.10 385.20 173.70 392.10" Z="175" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">8</s></t>
+<t id="265" p="171.70 390.60" BoundingBox="171.70 385.20 175.30 392.10" Z="175" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">8</s></t>
 <t id="266" p="186.50 404.40" BoundingBox="186.50 399.00 190.10 405.90" Z="176" InterpretChemically="no" LineHeight="auto"><s font="3" size="6" color="0">9</s></t>
-<t id="267" p="85.20 392.34" BoundingBox="77.92 386.49 92.48 393.84" Z="177" color="8" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="8">5.95</s></t>
-<t id="268" p="101.10 413.84" BoundingBox="82.90 407.99 101.10 415.34" Z="178" InterpretChemically="no" CaptionJustification="Right" Justification="Right" LineHeight="auto"><s font="3" size="6.5" color="0">153.2</s></t>
+<t id="267" p="85.20 392.84" BoundingBox="77.92 386.99 92.48 394.34" Z="177" color="8" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="8">5.95</s></t>
+<t id="268" p="100.60 413.54" BoundingBox="91.50 407.69 109.70 415.04" Z="178" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="0">153.2</s></t>
 <t id="269" p="108.30 377.87" BoundingBox="99.20 372.02 117.40 379.37" Z="179" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="0">112.9</s></t>
 <t id="270" p="108.30 370.37" BoundingBox="101.02 364.52 115.58 371.87" Z="180" color="8" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="8">6.56</s></t>
 <t id="271" p="129.70 377.87" BoundingBox="120.60 372.02 138.80 379.37" Z="181" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="0">131.2</s></t>
@@ -250,10 +250,10 @@
 <t id="274" p="108.30 436.31" BoundingBox="101.02 430.46 115.58 437.81" Z="184" color="8" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="8">6.56</s></t>
 <t id="275" p="131.70 428.81" BoundingBox="122.60 422.96 140.80 430.31" Z="185" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="0">131.2</s></t>
 <t id="276" p="131.70 436.31" BoundingBox="124.42 430.46 138.98 437.81" Z="186" color="8" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="8">7.64</s></t>
-<t id="277" p="143.90 414.84" BoundingBox="143.90 408.99 162.10 416.34" Z="187" InterpretChemically="no" CaptionJustification="Left" Justification="Left" LineHeight="auto"><s font="3" size="6.5" color="0">116.4</s></t>
-<t id="278" p="149.37 370.24" BoundingBox="140.27 364.39 158.47 371.74" Z="188" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="0">165.8</s></t>
-<t id="279" p="171.81 382.64" BoundingBox="164.53 376.79 179.09 384.14" Z="189" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="0">59.8</s></t>
-<t id="280" p="171.81 375.14" BoundingBox="164.53 369.29 179.09 376.64" Z="190" color="8" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="8">4.20</s></t>
+<t id="277" p="141.20 415.14" BoundingBox="132.10 409.29 150.30 416.64" Z="187" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="0">116.4</s></t>
+<t id="278" p="151.07 390.54" BoundingBox="151.07 384.69 169.27 392.04" Z="188" InterpretChemically="no" CaptionJustification="Left" Justification="Left" LineHeight="auto"><s font="3" size="6.5" color="0">165.8</s></t>
+<t id="279" p="176.01 382.94" BoundingBox="168.73 377.09 183.29 384.44" Z="189" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="0">59.8</s></t>
+<t id="280" p="176.01 375.44" BoundingBox="168.73 369.59 183.29 376.94" Z="190" color="8" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="8">4.20</s></t>
 <t id="281" p="184.28 413.84" BoundingBox="177.00 407.99 191.56 415.34" Z="191" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="0">14.4</s></t>
 <t id="282" p="184.28 421.34" BoundingBox="177.00 415.49 191.56 422.84" Z="192" color="8" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="6.5" color="8">1.27</s></t>
 <t id="283" p="138.00 451.97" BoundingBox="118.00 442.97 158.00 454.47" Z="193" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="10" color="0" face="1">1</s></t>
