@@ -100,7 +100,7 @@ class IDGen:
         return self.cur
 
 
-def make_cdxml_header(name, bbox):
+def make_cdxml_header(name, bbox, page_w=540, page_h=720):
     colors_xml = "\n".join(
         f'<color r="{r:.4f}" g="{g:.4f}" b="{b:.4f}"/>'
         for r, g, b in COLORTABLE_ENTRIES
@@ -157,7 +157,7 @@ def make_cdxml_header(name, bbox):
 <font id="3" charset="iso-8859-1" name="Arial"/>
 </fonttable><page
  id="1"
- BoundingBox="0 0 540 720"
+ BoundingBox="0 0 {int(page_w)} {int(page_h)}"
  HeaderPosition="36"
  FooterPosition="36"
  PrintTrimMarks="yes"
@@ -176,18 +176,125 @@ def resolve_pt(atom_pos, pt_spec):
     return (float(pt_spec[0]), float(pt_spec[1]))
 
 
-def build_fragment_xml(idg, zgen, struct_cfg, comp_label, ox, oy, mode):
+def get_panel_scale(struct_cfg, mode, scale_override=None):
+    """Return panel coordinate scale: strictly 1.0 for Panels 1-4 (14.40 pt ACS 1996);
+    panel5_scale (default 1.50 -> 21.60 pt bonds) for Panel 5."""
+    if scale_override is not None:
+        return float(scale_override)
+    if mode == "black_num_shifts":
+        return float(struct_cfg.get("panel5_scale", 1.50))
+    return 1.0
+
+
+def nearest_atom_key(atoms, x, y, carbons_only=False):
+    cands = [a for a in atoms if (not carbons_only or int(a.get("element", 6)) == 6)]
+    if not cands:
+        cands = atoms
+    best = min(cands, key=lambda a: math.hypot(float(a["x"]) - x, float(a["y"]) - y))
+    return best["key"]
+
+
+def resolve_carbon_number_pt(struct_cfg, atom_pos, cn, scale):
+    nx, ny = float(cn["x"]), float(cn["y"])
+    if abs(scale - 1.0) < 1e-6:
+        return (nx, ny)
+    akey = cn.get("atom")
+    if not akey or akey not in atom_pos:
+        akey = nearest_atom_key(struct_cfg["atoms"], nx, ny, carbons_only=True)
+    ax, ay = atom_pos[akey]
+    off_scale = float(struct_cfg.get("panel5_num_offset_scale", 1.0 + 0.25 * (scale - 1.0)))
+    return (ax * scale + (nx - ax) * off_scale, ay * scale + (ny - ay) * off_scale)
+
+
+def get_panel5_shifts(struct_cfg):
+    explicit = struct_cfg.get("panel5_shift_annotations")
+    if explicit:
+        return explicit, True
+    return struct_cfg.get("shift_annotations", []), False
+
+
+def resolve_shift_pt(struct_cfg, atom_pos, sh, scale, is_explicit_panel5=False):
+    if isinstance(sh, dict) and "atom" in sh:
+        ax, ay = atom_pos[sh["atom"]]
+        dx, dy = float(sh.get("dx", 0.0)), float(sh.get("dy", 0.0))
+        if is_explicit_panel5 or abs(scale - 1.0) < 1e-6:
+            return (ax * scale + dx, ay * scale + dy)
+        off_scale = float(struct_cfg.get("panel5_shift_offset_scale", 1.0 + 0.25 * (scale - 1.0)))
+        return (ax * scale + dx * off_scale, ay * scale + dy * off_scale)
+    x, y = float(sh["x"]), float(sh["y"])
+    if is_explicit_panel5 or abs(scale - 1.0) < 1e-6:
+        return (x, y)
+    akey = nearest_atom_key(struct_cfg["atoms"], x, y, carbons_only=False)
+    ax, ay = atom_pos[akey]
+    off_scale = float(struct_cfg.get("panel5_shift_offset_scale", 1.0 + 0.25 * (scale - 1.0)))
+    return (ax * scale + (x - ax) * off_scale, ay * scale + (y - ay) * off_scale)
+
+
+def compute_panel5_bounds(struct_cfg, scale):
+    """Compute local (min_x, max_x, min_y, max_y, cap_dy) for scaled Panel 5."""
+    atoms = struct_cfg["atoms"]
+    atom_pos = {a["key"]: (float(a["x"]), float(a["y"])) for a in atoms}
+    xs_b, ys_b = [], []
+    for a in atoms:
+        ax, ay = float(a["x"]) * scale, float(a["y"]) * scale
+        lbl = a.get("label") or ""
+        if lbl:
+            est_w = max(8.0, len(lbl) * 6.8)
+            align = a.get("align", "Left")
+            if align == "Right":
+                xs_b.extend([ax + 4.0 - est_w, ax + 4.0])
+            elif align == "Center":
+                xs_b.extend([ax - est_w / 2.0, ax + est_w / 2.0])
+            else:
+                xs_b.extend([ax - 4.0, ax - 4.0 + est_w])
+            ys_b.extend([ay - 6.0, ay + 6.0])
+        else:
+            xs_b.append(ax)
+            ys_b.append(ay)
+
+    cn_fs = float(struct_cfg.get("panel5_carbon_num_size", 6.5))
+    for cn in struct_cfg.get("carbon_numbers", []):
+        nx, ny = resolve_carbon_number_pt(struct_cfg, atom_pos, cn, scale)
+        hw = max(3.0, len(str(cn["text"])) * cn_fs * 0.35)
+        xs_b.extend([nx - hw, nx + hw])
+        ys_b.extend([ny - cn_fs * 0.6, ny + cn_fs * 0.6])
+
+    shifts, is_explicit = get_panel5_shifts(struct_cfg)
+    def_sh_fs = float(struct_cfg.get("panel5_shift_size", 7.0))
+    for sh in shifts:
+        sx, sy = resolve_shift_pt(struct_cfg, atom_pos, sh, scale, is_explicit)
+        fs = float(sh.get("size", def_sh_fs))
+        est_w = len(str(sh["text"])) * fs * 0.60
+        align = sh.get("align", "Center")
+        if align == "Right":
+            xs_b.extend([sx - est_w, sx])
+        elif align == "Left":
+            xs_b.extend([sx, sx + est_w])
+        else:
+            xs_b.extend([sx - est_w / 2.0, sx + est_w / 2.0])
+        ys_b.extend([sy - fs * 0.65, sy + fs * 0.65])
+
+    max_atom_y = max(float(a["y"]) * scale for a in atoms)
+    base_cap_dy = float(struct_cfg.get("caption_offset_y", max(float(a["y"]) for a in atoms) + 18.0)) * scale
+    max_content_y = max(ys_b) if ys_b else max_atom_y
+    cap_dy = max(base_cap_dy, max_content_y + 18.0)
+    return min(xs_b), max(xs_b), min(ys_b), max(ys_b), cap_dy
+
+
+def build_fragment_xml(idg, zgen, struct_cfg, comp_label, ox, oy, mode, scale_override=None):
     """
     mode:
-      'black_unnum'      : pure black unnumbered (SI)
-      'black_num'        : pure black numbered (backup)
-      'colored_num'      : multi-heteroatom colored-bold numbered (Word table)
-      'corr_2d'          : black-bold heteroatoms + COSY/HMBC/NOESY correlations
+      'black_unnum'      : pure black unnumbered (SI, strictly 14.40 pt ACS 1996)
+      'black_num'        : pure black numbered (backup, strictly 14.40 pt ACS 1996)
+      'colored_num'      : multi-heteroatom colored-bold numbered (Word table, 14.40 pt)
+      'corr_2d'          : black-bold heteroatoms + COSY/HMBC/NOESY correlations (14.40 pt)
       'black_num_shifts' : pure black numbered + 13C (black) & 1H (blue) chemical shifts
+                           (independently enlarged by panel5_scale, default 1.50 -> 21.60 pt)
     """
     atoms = struct_cfg["atoms"]
     bonds = struct_cfg["bonds"]
     atom_pos = {a["key"]: (float(a["x"]), float(a["y"])) for a in atoms}
+    scale = get_panel_scale(struct_cfg, mode, scale_override)
 
     frag_id = idg.next()
     frag_z = zgen.next()
@@ -198,7 +305,7 @@ def build_fragment_xml(idg, zgen, struct_cfg, comp_label, ox, oy, mode):
     for a in atoms:
         nid = idg.next(); nz = zgen.next()
         node_ids[a["key"]] = nid
-        x, y = ox + float(a["x"]), oy + float(a["y"])
+        x, y = ox + float(a["x"]) * scale, oy + float(a["y"]) * scale
         xs.append(x); ys.append(y)
         elem = int(a.get("element", 6))
         lbl = a.get("label")
@@ -261,29 +368,34 @@ def build_fragment_xml(idg, zgen, struct_cfg, comp_label, ox, oy, mode):
     frag_bb = f'{min(xs)-8:.2f} {min(ys)-8:.2f} {max(xs)+14:.2f} {max(ys)+8:.2f}'
     xml_parts = [f'<fragment id="{frag_id}" BoundingBox="{frag_bb}" Z="{frag_z}">'] + lines + ['</fragment>']
 
-    # Carbon numbers (6 pt black) on panels 2, 3, and 5
+    # Carbon numbers: 6.0 pt on Panels 2 & 3; 6.5 pt anchored tightly to nearest carbon on scaled Panel 5
     if mode in ("black_num", "colored_num", "black_num_shifts"):
+        cn_fs = float(struct_cfg.get("panel5_carbon_num_size", 6.5)) if mode == "black_num_shifts" else 6.0
         for cn in struct_cfg.get("carbon_numbers", []):
             tid = idg.next(); tz = zgen.next()
-            nx, ny = float(cn["x"]), float(cn["y"])
-            px, py = ox + nx - 1.7, oy + ny + 2.2
-            bb = f'{px:.2f} {py-5.4:.2f} {px+3.6:.2f} {py+1.5:.2f}'
+            nx, ny = resolve_carbon_number_pt(struct_cfg, atom_pos, cn, scale)
+            txt = str(cn["text"])
+            est_w = max(3.6, len(txt) * cn_fs * 0.56)
+            px, py = ox + nx - est_w / 2.0, oy + ny + cn_fs * 0.36
+            bb = f'{px:.2f} {py-cn_fs*0.9:.2f} {px+est_w:.2f} {py+1.5:.2f}'
             xml_parts.append(
                 f'<t id="{tid}" p="{px:.2f} {py:.2f}" BoundingBox="{bb}" Z="{tz}" '
                 f'InterpretChemically="no" LineHeight="auto">'
-                f'<s font="3" size="6" color="0">{cn["text"]}</s></t>'
+                f'<s font="3" size="{cn_fs:.1f}" color="0">{txt}</s></t>'
             )
 
-    # Chemical shift annotations (Panel 5: 13C black color="0", 1H blue color="8", Arial 6.5 pt)
+    # Chemical shift annotations (Panel 5: 13C black color="0", 1H blue color="8", default Arial 7.0 pt)
     if mode == "black_num_shifts":
-        for sh in struct_cfg.get("shift_annotations", []):
-            sx, sy = resolve_pt(atom_pos, sh)
+        shifts, is_explicit = get_panel5_shifts(struct_cfg)
+        def_sh_fs = float(struct_cfg.get("panel5_shift_size", 7.0 if scale > 1.05 else 6.5))
+        for sh in shifts:
+            sx, sy = resolve_shift_pt(struct_cfg, atom_pos, sh, scale, is_explicit)
             txt = str(sh["text"])
             kind = str(sh.get("kind", "C")).upper()
             align = sh.get("align", "Center")
             col_idx = "8" if kind == "H" else "0"
             col_attr = ' color="8"' if kind == "H" else ""
-            fs = float(sh.get("size", 6.5))
+            fs = float(sh.get("size", def_sh_fs))
             est_w = len(txt) * fs * 0.56
             px = ox + sx
             py = oy + sy + fs * 0.36
@@ -337,14 +449,11 @@ def build_fragment_xml(idg, zgen, struct_cfg, comp_label, ox, oy, mode):
                 f'MinorAxisEnd3D="{minx:.2f} {miny:.2f} 0"/>'
             )
 
-    cap_dx = float(struct_cfg.get("caption_offset_x", 0.0))
-    base_cap_dy = float(struct_cfg.get("caption_offset_y", max(float(a["y"]) for a in atoms) + 18.0))
-    # Give Panel 5 a little extra vertical drop if bottom shifts extend below the skeleton
-    if mode == "black_num_shifts" and struct_cfg.get("shift_annotations"):
-        max_sh_y = max(resolve_pt(atom_pos, sh)[1] for sh in struct_cfg["shift_annotations"])
-        cap_dy = max(base_cap_dy, max_sh_y + 18.0)
+    cap_dx = float(struct_cfg.get("caption_offset_x", 0.0)) * scale
+    if mode == "black_num_shifts":
+        _, _, _, _, cap_dy = compute_panel5_bounds(struct_cfg, scale)
     else:
-        cap_dy = base_cap_dy
+        cap_dy = float(struct_cfg.get("caption_offset_y", max(float(a["y"]) for a in atoms) + 18.0))
 
     lid = idg.next(); lz = zgen.next()
     lx_c, ly_c = ox + cap_dx, oy + cap_dy
@@ -518,11 +627,12 @@ def draw_formula_label(page, x, y, label, align, fnt, color, fs=10.0):
     tw.write_text(page, color=color)
 
 
-def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode):
+def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode, scale_override=None):
     atoms = struct_cfg["atoms"]
     bonds = struct_cfg["bonds"]
     atom_map = {a["key"]: a for a in atoms}
     atom_pos = {a["key"]: (float(a["x"]), float(a["y"])) for a in atoms}
+    scale = get_panel_scale(struct_cfg, mode, scale_override)
     B_LEN = 14.40
 
     cosy_edges = []
@@ -531,15 +641,16 @@ def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode):
             cosy_edges.append(b)
             continue
         a1, a2 = atom_map[b["b"]], atom_map[b["e"]]
-        p1 = (ox + float(a1["x"]), oy + float(a1["y"]))
-        p2 = (ox + float(a2["x"]), oy + float(a2["y"]))
+        p1 = (ox + float(a1["x"]) * scale, oy + float(a1["y"]) * scale)
+        p2 = (ox + float(a2["x"]) * scale, oy + float(a2["y"]) * scale)
         t1 = 5.4 if (int(a1.get("element", 6)) != 6 or a1.get("label")) else 0.0
         t2 = 5.4 if (int(a2.get("element", 6)) != 6 or a2.get("label")) else 0.0
         q1, q2 = trim_segment(p1, p2, t1, t2)
         dx, dy = p2[0] - p1[0], p2[1] - p1[1]
         L = math.hypot(dx, dy)
         nx, ny = -dy / L, dx / L
-        sep = B_LEN * 0.18
+        # Panels 1-4 stay strictly ACS 1996 (14.40 * 0.18); scaled Panel 5 scales double-bond spacing with actual L
+        sep = (L * 0.17) if abs(scale - 1.0) > 1e-6 else (B_LEN * 0.18)
         order = int(b.get("order", 1))
         dpos = b.get("double_pos", "Center")
 
@@ -557,7 +668,7 @@ def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode):
             else:
                 sgn = 1.0 if dpos == "Right" else -1.0
                 sh.draw_line(fitz.Point(*q1), fitz.Point(*q2))
-                s1, s2 = trim_segment(p1, p2, 2.0, 2.0)
+                s1, s2 = trim_segment(p1, p2, 2.0 * scale, 2.0 * scale)
                 sh.draw_line(fitz.Point(s1[0] + sgn * nx * sep, s1[1] + sgn * ny * sep),
                              fitz.Point(s2[0] + sgn * nx * sep, s2[1] + sgn * ny * sep))
             sh.finish(color=(0, 0, 0), width=0.65, lineCap=1)
@@ -573,8 +684,8 @@ def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode):
     if mode == "corr_2d" and cosy_edges:
         for b in cosy_edges:
             a1, a2 = atom_map[b["b"]], atom_map[b["e"]]
-            p1 = (ox + float(a1["x"]), oy + float(a1["y"]))
-            p2 = (ox + float(a2["x"]), oy + float(a2["y"]))
+            p1 = (ox + float(a1["x"]) * scale, oy + float(a1["y"]) * scale)
+            p2 = (ox + float(a2["x"]) * scale, oy + float(a2["y"]) * scale)
             t1 = 5.4 if (int(a1.get("element", 6)) != 6 or a1.get("label")) else 0.0
             t2 = 5.4 if (int(a2.get("element", 6)) != 6 or a2.get("label")) else 0.0
             q1, q2 = trim_segment(p1, p2, t1, t2)
@@ -587,8 +698,8 @@ def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode):
                 L = math.hypot(dx, dy)
                 nx, ny = -dy / L, dx / L
                 sgn = 1.0 if b["double_pos"] == "Right" else -1.0
-                sep = B_LEN * 0.18
-                s1, s2 = trim_segment(p1, p2, 2.2, 2.2)
+                sep = (L * 0.17) if abs(scale - 1.0) > 1e-6 else (B_LEN * 0.18)
+                s1, s2 = trim_segment(p1, p2, 2.2 * scale, 2.2 * scale)
                 shp = page.new_shape()
                 shp.draw_line(fitz.Point(s1[0] + sgn * nx * sep, s1[1] + sgn * ny * sep),
                               fitz.Point(s2[0] + sgn * nx * sep, s2[1] + sgn * ny * sep))
@@ -600,7 +711,7 @@ def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode):
         if not lbl:
             continue
         elem = int(a.get("element", 6))
-        x, y = ox + float(a["x"]), oy + float(a["y"])
+        x, y = ox + float(a["x"]) * scale, oy + float(a["y"]) * scale
         if mode == "colored_num":
             col = ELEM_COLOR_RGB.get(ELEM_COLOR_IDX.get(elem, 0), (0, 0, 0))
             fnt = FONT_ARIAL_BD
@@ -613,20 +724,24 @@ def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode):
         draw_formula_label(page, x, y, lbl, a.get("align", "Left"), fnt, col, fs=10.0)
 
     if mode in ("black_num", "colored_num", "black_num_shifts"):
+        cn_fs = float(struct_cfg.get("panel5_carbon_num_size", 6.5)) if mode == "black_num_shifts" else 6.0
         for cn in struct_cfg.get("carbon_numbers", []):
             txt = str(cn["text"])
-            w = FONT_ARIAL.text_length(txt, fontsize=6.0)
+            nx, ny = resolve_carbon_number_pt(struct_cfg, atom_pos, cn, scale)
+            w = FONT_ARIAL.text_length(txt, fontsize=cn_fs)
             tw = fitz.TextWriter(page.rect)
-            tw.append((ox + float(cn["x"]) - w / 2.0, oy + float(cn["y"]) + 2.15), txt, font=FONT_ARIAL, fontsize=6.0)
+            tw.append((ox + nx - w / 2.0, oy + ny + cn_fs * 0.36), txt, font=FONT_ARIAL, fontsize=cn_fs)
             tw.write_text(page, color=(0, 0, 0))
 
     if mode == "black_num_shifts":
-        for sh in struct_cfg.get("shift_annotations", []):
-            sx, sy = resolve_pt(atom_pos, sh)
+        shifts, is_explicit = get_panel5_shifts(struct_cfg)
+        def_sh_fs = float(struct_cfg.get("panel5_shift_size", 7.0 if scale > 1.05 else 6.5))
+        for sh in shifts:
+            sx, sy = resolve_shift_pt(struct_cfg, atom_pos, sh, scale, is_explicit)
             txt = str(sh["text"])
             kind = str(sh.get("kind", "C")).upper()
             align = sh.get("align", "Center")
-            fs = float(sh.get("size", 6.5))
+            fs = float(sh.get("size", def_sh_fs))
             col = (0.0, 0.0, 1.0) if kind == "H" else (0.0, 0.0, 0.0)
             w = FONT_ARIAL.text_length(txt, fontsize=fs)
             if align == "Right":
@@ -653,13 +768,11 @@ def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode):
                               float(arr["angle"]), color=(1.0, 0.0, 1.0), lw=0.65,
                               dashed=True, double_head=True)
 
-    cap_dx = float(struct_cfg.get("caption_offset_x", 0.0))
-    base_cap_dy = float(struct_cfg.get("caption_offset_y", max(float(a["y"]) for a in atoms) + 18.0))
-    if mode == "black_num_shifts" and struct_cfg.get("shift_annotations"):
-        max_sh_y = max(resolve_pt(atom_pos, sh)[1] for sh in struct_cfg["shift_annotations"])
-        cap_dy = max(base_cap_dy, max_sh_y + 18.0)
+    cap_dx = float(struct_cfg.get("caption_offset_x", 0.0)) * scale
+    if mode == "black_num_shifts":
+        _, _, _, _, cap_dy = compute_panel5_bounds(struct_cfg, scale)
     else:
-        cap_dy = base_cap_dy
+        cap_dy = float(struct_cfg.get("caption_offset_y", max(float(a["y"]) for a in atoms) + 18.0))
     w_lbl = FONT_ARIAL_BD.text_length(comp_label, fontsize=10.0)
     tw_c = fitz.TextWriter(page.rect)
     tw_c.append((ox + cap_dx - w_lbl / 2.0, oy + cap_dy), comp_label, font=FONT_ARIAL_BD, fontsize=10.0)
@@ -729,7 +842,8 @@ def build_from_config(cfg, out_cdxml_path, out_fig_dir):
     has_cosy = any(b.get("cosy", False) for b in struct_cfg["bonds"])
     has_hmbc = len(struct_cfg.get("hmbc_arrows", [])) > 0
     noesy_label = struct_cfg.get("noesy_label") if len(struct_cfg.get("noesy_arrows", [])) > 0 else None
-    has_shifts = len(struct_cfg.get("shift_annotations", [])) > 0
+    has_shifts = len(get_panel5_shifts(struct_cfg)[0]) > 0
+    panel5_scale = get_panel_scale(struct_cfg, "black_num_shifts")
 
     xs = [float(a["x"]) for a in struct_cfg["atoms"]]
     ys = [float(a["y"]) for a in struct_cfg["atoms"]]
@@ -745,10 +859,20 @@ def build_from_config(cfg, out_cdxml_path, out_fig_dir):
     leg_x = p4[0] + max(xs) + 32.0
     leg_y = p4[1] - 8.0
 
-    # Row 3: Panel 5 (pure black numbered + 13C black / 1H blue shift annotations)
-    p5 = (120.0, 95.0 + 2.0 * row_gap + 16.0)
-    sleg_x = p5[0] + max(xs) + 48.0
-    sleg_y = p5[1] - 4.0
+    # Row 3: Panel 5 (independently scaled by panel5_scale, default 1.50x -> 21.60 pt bonds)
+    base_cap_dy = float(struct_cfg.get("caption_offset_y", max(ys) + 18.0))
+    row2_bottom = p4[1] + max(max(ys) + 28.0, base_cap_dy + 12.0)
+    if has_shifts:
+        p5_min_x, p5_max_x, p5_min_y, p5_max_y, p5_cap_dy = compute_panel5_bounds(struct_cfg, panel5_scale)
+        p5_x = max(55.0 - p5_min_x, 115.0 + (min(xs) - p5_min_x) * 0.35)
+        p5_y = max(row2_bottom + 34.0 - p5_min_y, 95.0 + 2.0 * row_gap + 16.0)
+        p5 = (p5_x, p5_y)
+        sleg_x = p5_x + p5_max_x + 30.0
+        sleg_y = p5_y + (p5_min_y + p5_max_y) / 2.0 - 8.0
+    else:
+        p5 = (120.0, 95.0 + 2.0 * row_gap + 16.0)
+        p5_cap_dy = base_cap_dy
+        sleg_x, sleg_y = p5[0] + max(xs) + 48.0, p5[1] - 4.0
 
     idg = IDGen(100)
     zgen = IDGen(10)
@@ -763,9 +887,16 @@ def build_from_config(cfg, out_cdxml_path, out_fig_dir):
         body.append(build_fragment_xml(idg, zgen, struct_cfg, comp_label, p5[0], p5[1], "black_num_shifts"))
         body.append(build_shift_legend_xml(idg, zgen, sleg_x, sleg_y))
 
-    sheet_w = max(480.0, leg_x + 92.0)
-    sheet_h = max(340.0, (p5[1] if has_shifts else p4[1]) + max(ys) + 75.0)
-    cdxml_str = make_cdxml_header(os.path.basename(out_cdxml_path), f"20.00 20.00 {sheet_w-20:.2f} {sheet_h-20:.2f}") + "\n" + "\n".join(body) + "\n</page></CDXML>\n"
+    sheet_w = max(480.0, leg_x + 92.0, (sleg_x + 92.0) if has_shifts else 0.0)
+    sheet_h = max(340.0, (p5[1] + p5_cap_dy + 34.0) if has_shifts else (p4[1] + max(ys) + 75.0))
+    page_w = max(540, int(math.ceil(sheet_w)))
+    page_h = max(720, int(math.ceil(sheet_h)))
+    cdxml_str = make_cdxml_header(
+        os.path.basename(out_cdxml_path),
+        f"20.00 20.00 {sheet_w-20:.2f} {sheet_h-20:.2f}",
+        page_w=page_w,
+        page_h=page_h,
+    ) + "\n" + "\n".join(body) + "\n</page></CDXML>\n"
     with open(out_cdxml_path, "w", encoding="utf-8") as f:
         f.write(cdxml_str)
     ET.parse(out_cdxml_path)

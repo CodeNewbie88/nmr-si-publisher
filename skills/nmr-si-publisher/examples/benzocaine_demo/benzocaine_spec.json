@@ -8,6 +8,7 @@
   "table_mode": "new_table1",
   "literature_ref": "[1]",
   "structure": {
+    "panel5_scale": 1.5,
     "caption_offset_x": 18.0,
     "caption_offset_y": 36.0,
     "atoms": [

@@ -7,10 +7,25 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
+
+
+def _is_ascii(text):
+    return all(ord(ch) < 128 for ch in str(text))
+
+
+def _make_ascii_temp_dir(prefix="nmr_audit_"):
+    base = tempfile.gettempdir()
+    if not _is_ascii(base):
+        drive = os.path.splitdrive(os.path.abspath("."))[0] or "C:"
+        base = os.path.join(drive + os.sep, "_nmr_si_tmp")
+        os.makedirs(base, exist_ok=True)
+    return tempfile.mkdtemp(prefix=prefix, dir=base)
 
 
 def sha256_file(path):
@@ -204,26 +219,46 @@ def parse_cdxml(cdxml_path):
 
 def run_mnova_audit(mnova_exe, mnova_file, scratch_dir, audit_qs_path):
     os.makedirs(scratch_dir, exist_ok=True)
-    out_json = os.path.join(scratch_dir, "mnova_audit_out.json")
-    runner_qs = os.path.join(scratch_dir, "_run_audit_nmr.qs")
-    base_qs = open(audit_qs_path, encoding="utf-8").read()
-    header = (
-        f'var AUDIT_IN_MNOVA = "{os.path.abspath(mnova_file).replace(os.sep, "/")}";\n'
-        f'var AUDIT_OUT_JSON = "{os.path.abspath(out_json).replace(os.sep, "/")}";\n'
-    )
-    with open(runner_qs, "w", encoding="utf-8") as f:
-        f.write(header + base_qs)
-    si = subprocess.STARTUPINFO()
-    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-    si.wShowWindow = 0
-    r = subprocess.run(
-        [mnova_exe, "-nogui", runner_qs, "-sf", "auditMnovaDocument", "-w"],
-        startupinfo=si,
-        timeout=90,
-    )
-    if r.returncode == 0 and os.path.isfile(out_json):
-        return json.load(open(out_json, encoding="utf-8"))
-    return {"error": f"Mnova audit failed (rc={r.returncode})"}
+    abs_mnova = os.path.abspath(mnova_file)
+    abs_scratch = os.path.abspath(scratch_dir)
+    temp_dir = None
+    try:
+        if _is_ascii(abs_mnova) and _is_ascii(abs_scratch):
+            in_mnova = abs_mnova
+            work_dir = abs_scratch
+        else:
+            temp_dir = _make_ascii_temp_dir("nmr_audit_")
+            work_dir = temp_dir
+            in_mnova = os.path.join(work_dir, "audit_input.mnova")
+            shutil.copy2(abs_mnova, in_mnova)
+
+        out_json = os.path.join(work_dir, "mnova_audit_out.json")
+        runner_qs = os.path.join(work_dir, "_run_audit_nmr.qs")
+        base_qs = open(audit_qs_path, encoding="utf-8").read()
+        header = (
+            f'var AUDIT_IN_MNOVA = "{in_mnova.replace(os.sep, "/")}";\n'
+            f'var AUDIT_OUT_JSON = "{out_json.replace(os.sep, "/")}";\n'
+        )
+        with open(runner_qs, "w", encoding="utf-8") as f:
+            f.write(header + base_qs)
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        si.wShowWindow = 0
+        r = subprocess.run(
+            [mnova_exe, "-nogui", runner_qs, "-sf", "auditMnovaDocument", "-w"],
+            startupinfo=si,
+            timeout=90,
+        )
+        if r.returncode == 0 and os.path.isfile(out_json):
+            data = json.load(open(out_json, encoding="utf-8"))
+            final_out = os.path.join(abs_scratch, "mnova_audit_out.json")
+            if os.path.abspath(out_json) != os.path.abspath(final_out):
+                shutil.copy2(out_json, final_out)
+            return data
+        return {"error": f"Mnova audit failed (rc={r.returncode})"}
+    finally:
+        if temp_dir and os.path.isdir(temp_dir):
+            shutil.rmtree(temp_dir, ignore_errors=True)
 
 
 def main():

@@ -15,8 +15,10 @@ All structures in `<Name>-结构式.cdxml` must use exact ACS Document 1996 para
 | `ChainAngle` | `120` deg |
 | `LabelFont` / `CaptionFont` | `Arial` (`font id="3"`) |
 | `LabelSize` / `CaptionSize` | `10` pt (`face="96"` normal formula, `face="97"` bold formula) |
-| Carbon numbers | `Arial` `6` pt, black (`color="0"`), `InterpretChemically="no"` |
-| Chemical shift annotations (Panel 5) | `Arial` `6.5` pt, `InterpretChemically="no"`; **13C shifts in black** (`color="0"`, 1 decimal); **1H shifts in blue** (`color="8"`, 2 decimals) |
+| Carbon numbers (Panels 2 & 3) | `Arial` `6` pt, black (`color="0"`), `InterpretChemically="no"` |
+| Panel 5 independent scale (`panel5_scale`) | Default `1.50` (`21.60 pt` bonds, 2.25× local space around each atom); Panels 1–4 strictly stay at `14.40 pt` |
+| Panel 5 carbon numbers | `Arial` `6.5` pt, black (`color="0"`), anchored to nearest carbon vertex with compact `~1.125×` local offset |
+| Chemical shift annotations (Panel 5) | Default `Arial` `7.0` pt (`InterpretChemically="no"`); **13C shifts in black** (`color="0"`, 1 decimal); **1H shifts in blue** (`color="8"`, 2 decimals); supports optional `panel5_shift_annotations` override |
 | Compound label (`1`, `2a`, etc.) | `Arial` `10` pt, bold (`face="1"`), centered underneath |
 | `ShowTerminalCarbonLabels` | `no` (never draw explicit terminal `CH3` unless stereochemically required) |
 
@@ -51,11 +53,13 @@ All 5 panels live cleanly spaced in a **2-column × 3-row** layout on Page 1 (`5
 2. **Row 1 Right (Panel 2)**: Pure black carbon-numbered structure (continuous natural-product numbering, backup).
 3. **Row 2 Left (Panel 3)**: Heteroatom colored-bold carbon-numbered structure (for Word assignment document).
 4. **Row 2 Right (Panel 4)**: 2D key correlation diagram (black-bold heteroatoms, red bold `COSY` bonds, blue curved `HMBC` arrows pointing `H -> C`, plus optional magenta dashed double-headed `NOESY`/`ROESY` arrows if available — if NOESY/ROESY is present and cluttered, place a dedicated side-by-side 3D/NOESY panel with explicit stereocenter `H` atoms) + clean vertical legend (`COSY`, `HMBC`, optional `NOESY`/`ROESY`). Note: encode the red bold `COSY` legend bar as a non-chemical `<arrow LineType="Bold" color="4"/>` (no arrowhead) rather than an isolated `<fragment>` bond so ChemDraw never draws a red chemistry-warning squiggle around the legend.
-5. **Row 3 Left (Panel 5)**: Pure black carbon-numbered structure **with verified chemical shift annotations** placed cleanly next to each corresponding atom:
-   - **13C chemical shifts**: Black (`color="0"`, `#000000`), `Arial 6.5 pt`, 1 decimal place (e.g., `165.8`, `59.8`).
-   - **1H chemical shifts**: Blue (`color="8"`, `#0000FF`), `Arial 6.5 pt`, 2 decimal places (e.g., `7.64`, `4.20`; diastereotopic `CH2` formatted as `1.81 / 1.63`; exchangeable `OH`/`NH2` placed cleanly next to their heteroatoms).
-   - Every shift text node MUST carry `InterpretChemically="no"` and be anchored immediately adjacent to its **own** atom vertex (NEVER place a carbonyl `13C` shift above the carbonyl `=O` oxygen or a ring-carbon `13C` shift under a substituent heteroatom like `NH2`/`OH` where it visually appears assigned to the heteroatom; only exchangeable `1H` shifts such as `OH`/`NH`/`NH2` sit next to their heteroatoms), offset cleanly from both bond lines and the `6 pt` carbon number with zero overlap.
-   - Place a compact pure-ASCII color key (`13C shift (ppm)` in black, `1H shift (ppm)` in blue) neatly to the right of Panel 5.
+5. **Row 3 Left (Panel 5 — Independently Enlarged `panel5_scale = 1.50`)**: Pure black carbon-numbered structure **with verified chemical shift annotations** placed cleanly next to each corresponding atom:
+   - **Independent Scaling (`panel5_scale`, default `1.50`)**: Because a 5-character `13C` shift (e.g., `165.8`, `174.9`) is ~18 pt wide — wider than a single `14.40 pt` bond — Panel 5 scales ONLY its own skeleton coordinates by `panel5_scale` (`1.50` -> `21.60 pt` bonds, 2.25× area per atom) while Panels 1–4 remain strictly at ACS 1996 `14.40 pt` for direct publication reuse. Double-bond spacing in the PyMuPDF preview scales proportionally (`L × 0.17`) to match ChemDraw native rendering.
+   - **Typography Hierarchy on Panel 5**: Atom labels stay `Arial 10 pt`, carbon numbers use `Arial 6.5 pt` anchored tightly to their nearest carbon vertex (`~1.125×` local offset so they never drift away from the skeleton), and shift values use default `Arial 7.0 pt` (`panel5_shift_size`, with optional `panel5_shift_annotations` override).
+   - **13C chemical shifts**: Black (`color="0"`, `#000000`), default `Arial 7.0 pt`, 1 decimal place (e.g., `165.8`, `59.8`).
+   - **1H chemical shifts**: Blue (`color="8"`, `#0000FF`), default `Arial 7.0 pt`, 2 decimal places (e.g., `7.64`, `4.20`; diastereotopic `CH2` formatted as `1.81 / 1.63`; exchangeable `OH`/`NH2` placed cleanly next to their heteroatoms).
+   - Every shift text node MUST carry `InterpretChemically="no"` and be anchored immediately adjacent to its **own** atom vertex (NEVER place a carbonyl `13C` shift above the carbonyl `=O` oxygen or a ring-carbon `13C` shift under a substituent heteroatom like `NH2`/`OH` where it visually appears assigned to the heteroatom; only exchangeable `1H` shifts such as `OH`/`NH`/`NH2` sit next to their heteroatoms), offset cleanly from both bond lines and the `6.5 pt` carbon number with zero overlap.
+   - Place a compact pure-ASCII color key (`13C shift (ppm)` in black, `1H shift (ppm)` in blue) neatly to the right of Panel 5, with Row 3 origin, legend x-coordinate, and CDXML page bounds auto-computed from the scaled Panel 5 bounding box.
 
 ### Curved Arrow Sign Convention in CDXML
 Given `Tail = (tx, ty)`, `Head = (hx, hy)`, chord length `L`, midpoint `M`, and right unit normal `n_right = (-dy/L, dx/L)` in screen y-down coordinates:

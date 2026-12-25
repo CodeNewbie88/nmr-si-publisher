@@ -7,7 +7,7 @@ This directory contains a 100% public, desensitized reference benchmark (**benzo
 1. **Multi-Heteroatom Bold Coloring & 5-Panel Consolidated `.cdxml` (ACS Document 1996)**:
    - Oxygen atoms (`O`) in red bold (`color="4"`, `#FF0000`)
    - Nitrogen atom (`H2N`) in blue bold (`color="8"`, `#0000FF`) with proper subscript `2`
-   - Five-panel consolidated `.cdxml` (black unnumbered, black numbered, heteroatom colored-bold numbered, 2D COSY/HMBC diagram + legend, and black numbered structure with black 13C / blue 1H chemical shift annotations): [benzocaine-结构式.cdxml](./benzocaine-结构式.cdxml) and visual preview [preview_cdxml_5panel.png](./preview_cdxml_5panel.png)
+   - Five-panel consolidated `.cdxml` (Panels 1–4 strictly `14.40 pt` ACS 1996: black unnumbered, black numbered, heteroatom colored-bold numbered, 2D COSY/HMBC diagram + legend; Panel 5 independently enlarged `1.50×` to `21.60 pt` with `6.5 pt` carbon numbers and `7.0 pt` black 13C / blue 1H chemical shift annotations): [benzocaine-结构式.cdxml](./benzocaine-结构式.cdxml) and visual preview [preview_cdxml_5panel.png](./preview_cdxml_5panel.png)
 2. **2D Key Correlation Diagram**:
    - Red bold `COSY` bonds (`C2–C3` and `C8–C9`)
    - Blue curved `HMBC` arrows (`H -> C`) + `COSY` / `HMBC` legend

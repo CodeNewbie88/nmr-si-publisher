@@ -3,7 +3,8 @@
 //   Step 1: Cleanly re-import raw 1D (fid) & raw 2D (pdata/1/2rr or ser) to clear gray solvent labels and residual 2D trace gain.
 //   Step 2: On 1H & 13C, apply ONLY reference + horzZoom() full-width reset + fitToHeight() (STRICTLY BEFORE setPeaks!).
 //   Step 3: Bind ALL 2D external traces (setTrace) + widened traces.horizontal/vertical.size (default 0.20) + 2D phase/ref/zoom/threshold.
-//   Step 4: Reorder pages cleanly and delete replaced old pages.
+//           Supports native Plan B weak-13C trace scaling (trace_c13_scale_peaks) and high-DR 1H anti-clipping anchor (trace_h1_anchor_peak: ppm | [ppm...] | "auto").
+//   Step 4: Reorder verified measured pages to front and delete ALL non-whitelisted/old/predicted pages so stray Predicted 13C/1H pages never leak into SI PDF.
 //   Step 5: ONLY AFTER ALL 2D setTrace bindings are complete, apply 1D setPeaks, setIntegrals, axes.margin.mm, non-destructive headroom, vertZoom, and solvent text labels!
 // Caller prepends: var JOB_CONFIG_PATH = "C:/.../job.json";
 function formatNMRFromConfig() {
@@ -96,6 +97,49 @@ function formatNMRFromConfig() {
             spc.fitToHeight();
             spc.setReal(idx, orig);
             log("Headroom expanded via off-screen " + offscreenPpm + " ppm; restored exact=" + (spc.real(idx) === orig));
+        }
+
+        function setTempCompoundPeaks(spc, ppmList, snapHalfWin) {
+            var pks = new Peaks();
+            var maxSnapped = 0;
+            if (ppmList && ppmList.length > 0) {
+                for (var q = 0; q < ppmList.length; q++) {
+                    var targetPpm = Number(ppmList[q]);
+                    var exactPpm = (snapHalfWin && snapHalfWin > 0)
+                        ? findMaxRealPpm(spc, targetPpm - snapHalfWin, targetPpm + snapHalfWin)
+                        : targetPpm;
+                    var pk = new Peak(exactPpm, spc);
+                    pk.type = Peak.Compound;
+                    if (pk.intensity > maxSnapped) maxSnapped = pk.intensity;
+                    pks.append(pk);
+                    log("  trace scale peak " + targetPpm + " -> apex " + exactPpm.toFixed(4) + " ppm (I=" + Math.round(pk.intensity) + ")");
+                }
+                var floorI = (spc.realMax || 0) * 0.005;
+                if (floorI > 0 && maxSnapped < floorI) {
+                    log("WARN: Snapped trace scale peaks max intensity (" + Math.round(maxSnapped) + ") < 0.5% of realMax (" + Math.round(spc.realMax) + "); falling back to full-scale un-picked trace to prevent noise blow-up!");
+                    pks = new Peaks();
+                }
+            }
+            spc.setPeaks(pks);
+            spc.update();
+        }
+
+        function findMaxRealPpm(spc, ppmLo, ppmHi) {
+            var nPts = spc.count(1);
+            var i1 = Math.round(spc.unitsToUnits("ppm", "pt", ppmHi, 1));
+            var i2 = Math.round(spc.unitsToUnits("ppm", "pt", ppmLo, 1));
+            var lo = Math.max(0, Math.min(i1, i2));
+            var hi = Math.min(nPts - 1, Math.max(i1, i2));
+            var bestIdx = lo;
+            var bestVal = -1e30;
+            for (var idx = lo; idx <= hi; idx++) {
+                var v = spc.real(idx);
+                if (v > bestVal) {
+                    bestVal = v;
+                    bestIdx = idx;
+                }
+            }
+            return spc.unitsToUnits("pt", "ppm", bestIdx, 1);
         }
 
         serialization.open(workMnova);
@@ -191,12 +235,42 @@ function formatNMRFromConfig() {
             s2.setProperty("contours.scaling", c2.scaling || (tp === "HSQC" ? 1.3 : 1.6));
             if (c2.threshold !== undefined) s2.threshold = c2.threshold;
 
-            // Bind clean un-picked full-scale 1D spectra (strictly linear zero-clipping baseline!)
-            if (spcMap["1H"]) s2.setTrace(spcMap["1H"].spc, true);
+            // Configure optional 1H anti-clipping anchor peak before binding 1H external trace(s)
+            if (spcMap["1H"]) {
+                var s1HRef = spcMap["1H"].spc;
+                var h1Anchor = (c2.trace_h1_anchor_peak !== undefined) ? c2.trace_h1_anchor_peak : nmr.trace_h1_anchor_peak;
+                if (typeof h1Anchor === "number") {
+                    setTempCompoundPeaks(s1HRef, [h1Anchor], 0.08);
+                    log("Anchored 1H external trace for " + tp + " at peak " + h1Anchor + " ppm");
+                } else if (h1Anchor === "auto") {
+                    var zf2Min = Math.min(c2.zoom_f2[0], c2.zoom_f2[1]);
+                    var zf2Max = Math.max(c2.zoom_f2[0], c2.zoom_f2[1]);
+                    var autoPpm = findMaxRealPpm(s1HRef, zf2Min, zf2Max);
+                    setTempCompoundPeaks(s1HRef, [autoPpm], 0);
+                    log("Auto-anchored 1H external trace for " + tp + " at max peak " + autoPpm.toFixed(3) + " ppm");
+                } else if (h1Anchor && h1Anchor.length > 0) {
+                    setTempCompoundPeaks(s1HRef, h1Anchor, 0.08);
+                    log("Anchored 1H external trace for " + tp + " at peaks [" + h1Anchor.join(", ") + "]");
+                } else {
+                    setTempCompoundPeaks(s1HRef, [], 0);
+                }
+                s2.setTrace(s1HRef, true);
+            }
+
             if (tp === "COSY" || tp === "NOESY" || tp === "ROESY") {
                 if (spcMap["1H"]) s2.setTrace(spcMap["1H"].spc, false);
-            } else {
-                if (spcMap["13C"]) s2.setTrace(spcMap["13C"].spc, false);
+            } else if (spcMap["13C"]) {
+                var s13CRef = spcMap["13C"].spc;
+                var c13Scale = (c2.trace_c13_scale_peaks !== undefined) ? c2.trace_c13_scale_peaks : nmr.trace_c13_scale_peaks;
+                if (c13Scale && c13Scale.length > 0) {
+                    // Plan B native weak-13C boost: snap to exact peak apex (+/-0.35 ppm) before setTrace(spc13C, false); full peak list restored in Step 5
+                    setTempCompoundPeaks(s13CRef, c13Scale, 0.35);
+                    log("Scaled 13C external trace for " + tp + " using target peak(s): [" + c13Scale.join(", ") + "]");
+                } else {
+                    // Plan A linear zero-clipping baseline: bind completely un-picked full-scale 13C
+                    setTempCompoundPeaks(s13CRef, [], 0);
+                }
+                s2.setTrace(s13CRef, false);
             }
             s2.zoom(c2.zoom_f2[0], c2.zoom_f2[1], c2.zoom_f1[0], c2.zoom_f1[1], "ppm", "ppm");
             s2.update();
@@ -204,24 +278,34 @@ function formatNMRFromConfig() {
             log("Bound 2D traces & configured " + tp + " (trH=" + s2.getProperty("traces.horizontal.size") + ", trV=" + s2.getProperty("traces.vertical.size") + ")");
         }
 
-        // === STEP 4: Reorder pages cleanly and remove replaced old pages ===
-        if (oldPagesToDrop.length > 0) {
+        // === STEP 4: Reorder verified measured pages to front and delete ALL non-whitelisted/old/predicted pages ===
+        if (orderedFinalPages.length > 0) {
             doc.movePages(0, orderedFinalPages);
-            doc.deletePages(oldPagesToDrop);
+            var keepCount = orderedFinalPages.length;
+            var strayPages = [];
+            for (var pi = keepCount; pi < doc.pageCount(); pi++) {
+                var extraPg = doc.page(pi);
+                strayPages.push(extraPg);
+                log("Dropping non-final page [" + pi + "]: " + extraPg.title);
+            }
+            if (strayPages.length > 0) {
+                doc.deletePages(strayPages);
+            }
+            log("Step 4 page cleanup complete: retained " + doc.pageCount() + " measured pages (dropped " + strayPages.length + ").");
         }
 
         // === STEP 5: NOW apply 1D peaks, integrals, axes.margin.mm, non-destructive headroom, vertZoom, and solvent labels ===
         if (spcMap["1H"]) {
             var p1H = spcMap["1H"].page, s1H = new NMRSpectrum(p1H.item(0)), c1H = spcMap["1H"].cfg;
+            var pks1H = new Peaks();
             if (c1H.peaks && c1H.peaks.length > 0) {
-                var pks1H = new Peaks();
                 for (var k = 0; k < c1H.peaks.length; k++) {
                     var pk = new Peak(c1H.peaks[k], s1H);
                     pk.type = Peak.Compound;
                     pks1H.append(pk);
                 }
-                s1H.setPeaks(pks1H);
             }
+            s1H.setPeaks(pks1H);
             s1H.setProperty("peaks.show", true);
             s1H.setProperty("peaks.color", "#000000");
             s1H.setProperty("peaks.font", makeFont("Arial", peakFontSz, false, false));
@@ -280,15 +364,15 @@ function formatNMRFromConfig() {
 
         if (spcMap["13C"]) {
             var p13C = spcMap["13C"].page, s13C = new NMRSpectrum(p13C.item(0)), c13C = spcMap["13C"].cfg;
+            var pks13C = new Peaks();
             if (c13C.peaks && c13C.peaks.length > 0) {
-                var pks13C = new Peaks();
                 for (var k = 0; k < c13C.peaks.length; k++) {
                     var pk = new Peak(c13C.peaks[k], s13C);
                     pk.type = Peak.Compound;
                     pks13C.append(pk);
                 }
-                s13C.setPeaks(pks13C);
             }
+            s13C.setPeaks(pks13C);
             s13C.setProperty("peaks.show", true);
             s13C.setProperty("peaks.color", "#000000");
             s13C.setProperty("peaks.font", makeFont("Arial", peakFontSz, false, false));
