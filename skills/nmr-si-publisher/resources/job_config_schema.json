@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NMR SI Publisher Job Specification",
+  "type": "object",
+  "required": ["compound_name", "solvent", "h1_mhz", "c13_mhz"],
+  "properties": {
+    "compound_name": { "type": "string", "description": "Basename of the compound/mnova file (e.g. '1', 'benzocaine')" },
+    "compound_display_name": { "type": "string", "description": "Optional full chemical name for caption, e.g. 'benzocaine (1)'" },
+    "solvent": { "type": "string", "description": "Canonical solvent key from solvent_shifts.json (e.g. 'DMSO-d6', 'CDCl3', 'CD3OD')" },
+    "h1_mhz": { "type": "integer", "default": 600 },
+    "c13_mhz": { "type": "integer", "default": 150 },
+    "table_mode": { "type": "string", "enum": ["new_table1", "known_table2"], "default": "new_table1" },
+    "literature_ref": { "type": "string", "description": "Reference tag for known_table2 mode (e.g. '[1]')" },
+    "paths": {
+      "type": "object",
+      "properties": {
+        "mnova_input": { "type": "string" },
+        "raw_dir": { "type": "string" },
+        "cdx_input": { "type": "string" },
+        "scratch_dir": { "type": "string" },
+        "output_dir": { "type": "string", "description": "Defaults to <dirname(mnova_input)>/<mnova_basename>-SI样式" }
+      }
+    },
+    "nmr_processing": {
+      "type": "object",
+      "description": "Per-experiment zoom, referencing, peak picking, integrals, contour thresholds, 2D clean re-import (reimport_raw_2d), 2D trace strip sizing (trace_mode: plan_a_linear | plan_b_weak_priority; trace_h_size/trace_v_size: 0.18-0.22), and structure placement coordinates",
+      "properties": {
+        "trace_mode": { "type": "string", "enum": ["plan_a_linear", "plan_b_weak_priority"], "default": "plan_a_linear" },
+        "trace_h_size": { "type": "number", "default": 0.20, "description": "2D top external trace strip ratio (0.20-0.22 for Plan A zero-clipping; 0.17-0.18 for Plan B)" },
+        "trace_v_size": { "type": "number", "default": 0.20, "description": "2D left external trace strip ratio (0.20-0.22 for Plan A zero-clipping; 0.17-0.18 for Plan B)" },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": { "type": "string", "enum": ["1H", "13C", "DEPT", "COSY", "HSQC", "HMBC", "NOESY", "ROESY"] },
+              "source_page_index": { "type": "integer" },
+              "reimport_raw_fid": { "type": "string", "description": "Relative path under raw_dir for clean 1D re-import (e.g. '1/fid')" },
+              "reimport_raw_2d": { "type": "string", "description": "Relative path under raw_dir for clean 2D re-import to clear residual trace gain (e.g. '4/pdata/1/2rr' or '4/ser')" },
+              "trace_h_size": { "type": "number" },
+              "trace_v_size": { "type": "number" }
+            }
+          }
+        }
+      }
+    },
+    "structure": {
+      "type": "object",
+      "description": "Normalized ACS 1996 atoms, bonds, carbon_numbers, cosy_bonds, hmbc_arrows, noesy_arrows, and shift_annotations (Panel 5: 13C black / 1H blue)",
+      "properties": {
+        "shift_annotations": {
+          "type": "array",
+          "description": "Panel 5 chemical shift annotations placed beside corresponding atoms (kind='C' black 13C, kind='H' blue 1H)",
+          "items": {
+            "type": "object",
+            "required": ["text", "kind"],
+            "properties": {
+              "text": { "type": "string" },
+              "kind": { "type": "string", "enum": ["C", "H"] },
+              "atom": { "type": "string", "description": "Reference atom key for relative offset (optional if x/y provided)" },
+              "dx": { "type": "number" },
+              "dy": { "type": "number" },
+              "x": { "type": "number" },
+              "y": { "type": "number" },
+              "align": { "type": "string", "enum": ["Left", "Center", "Right"], "default": "Center" },
+              "size": { "type": "number", "default": 6.5 }
+            }
+          }
+        }
+      }
+    },
+    "assignment_table": {
+      "type": "object",
+      "description": "Verified rows for Table 1 (new compound) or Table 2 (known compound comparison) plus footnotes"
+    }
+  }
+}

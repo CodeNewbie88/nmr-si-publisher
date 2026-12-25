@@ -1,0 +1,70 @@
+{
+  "DMSO-d6": {
+    "display_html": "DMSO-<i>d</i><sub>6</sub>",
+    "display_runs": [["DMSO-", false, false, false, false], ["d", false, true, false, false], ["6", false, false, false, true]],
+    "h1_ppm": 2.50,
+    "h1_water_ppm": 3.33,
+    "c13_ppm": 39.52,
+    "aliases": ["dmso", "dmso-d6", "dmsod6", "(cd3)2so"]
+  },
+  "CDCl3": {
+    "display_html": "CDCl<sub>3</sub>",
+    "display_runs": [["CDCl", false, false, false, false], ["3", false, false, false, true]],
+    "h1_ppm": 7.26,
+    "h1_water_ppm": 1.56,
+    "c13_ppm": 77.16,
+    "aliases": ["cdcl3", "chloroform-d", "chloroform"]
+  },
+  "CD3OD": {
+    "display_html": "CD<sub>3</sub>OD",
+    "display_runs": [["CD", false, false, false, false], ["3", false, false, false, true], ["OD", false, false, false, false]],
+    "h1_ppm": 3.31,
+    "h1_water_ppm": 4.87,
+    "c13_ppm": 49.00,
+    "aliases": ["cd3od", "meod", "methanol-d4", "meoh-d4"]
+  },
+  "Acetone-d6": {
+    "display_html": "acetone-<i>d</i><sub>6</sub>",
+    "display_runs": [["acetone-", false, false, false, false], ["d", false, true, false, false], ["6", false, false, false, true]],
+    "h1_ppm": 2.05,
+    "h1_water_ppm": 2.84,
+    "c13_ppm": 29.84,
+    "c13_alt_ppm": 206.26,
+    "aliases": ["acetone", "acetone-d6", "(cd3)2co"]
+  },
+  "Pyridine-d5": {
+    "display_html": "pyridine-<i>d</i><sub>5</sub>",
+    "display_runs": [["pyridine-", false, false, false, false], ["d", false, true, false, false], ["5", false, false, false, true]],
+    "h1_ppm": 8.74,
+    "h1_alt_ppm": [7.58, 7.22],
+    "h1_water_ppm": 5.00,
+    "c13_ppm": 150.35,
+    "c13_alt_ppm": [135.91, 123.87],
+    "aliases": ["pyridine", "pyridine-d5", "c5d5n"]
+  },
+  "CD3CN": {
+    "display_html": "CD<sub>3</sub>CN",
+    "display_runs": [["CD", false, false, false, false], ["3", false, false, false, true], ["CN", false, false, false, false]],
+    "h1_ppm": 1.94,
+    "h1_water_ppm": 2.13,
+    "c13_ppm": 1.32,
+    "c13_alt_ppm": 118.26,
+    "aliases": ["cd3cn", "acetonitrile-d3", "mecn-d3"]
+  },
+  "D2O": {
+    "display_html": "D<sub>2</sub>O",
+    "display_runs": [["D", false, false, false, false], ["2", false, false, false, true], ["O", false, false, false, false]],
+    "h1_ppm": 4.79,
+    "h1_water_ppm": 4.79,
+    "c13_ppm": null,
+    "aliases": ["d2o", "water-d2"]
+  },
+  "C6D6": {
+    "display_html": "C<sub>6</sub>D<sub>6</sub>",
+    "display_runs": [["C", false, false, false, false], ["6", false, false, false, true], ["D", false, false, false, false], ["6", false, false, false, true]],
+    "h1_ppm": 7.16,
+    "h1_water_ppm": 0.40,
+    "c13_ppm": 128.06,
+    "aliases": ["c6d6", "benzene-d6"]
+  }
+}

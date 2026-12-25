@@ -1,0 +1,96 @@
+{
+  "compound_name": "benzocaine",
+  "compound_display_name": "benzocaine",
+  "structure_label": "1",
+  "solvent": "DMSO-d6",
+  "h1_mhz": 600,
+  "c13_mhz": 150,
+  "table_mode": "new_table1",
+  "literature_ref": "[1]",
+  "structure": {
+    "caption_offset_x": 18.0,
+    "caption_offset_y": 36.0,
+    "atoms": [
+      {"key": "N4", "element": 7, "num_h": 2, "x": -28.80, "y":   0.00, "label": "H2N", "align": "Right"},
+      {"key": "C4", "element": 6, "num_h": 0, "x": -14.40, "y":   0.00},
+      {"key": "C3", "element": 6, "num_h": 1, "x":  -7.20, "y": -12.47},
+      {"key": "C2", "element": 6, "num_h": 1, "x":   7.20, "y": -12.47},
+      {"key": "C1", "element": 6, "num_h": 0, "x":  14.40, "y":   0.00},
+      {"key": "C6", "element": 6, "num_h": 1, "x":   7.20, "y":  12.47},
+      {"key": "C5", "element": 6, "num_h": 1, "x":  -7.20, "y":  12.47},
+      {"key": "C7", "element": 6, "num_h": 0, "x":  26.87, "y":  -7.20},
+      {"key": "O1", "element": 8, "num_h": 0, "x":  26.87, "y": -21.60, "label": "O", "align": "Center"},
+      {"key": "O2", "element": 8, "num_h": 0, "x":  39.34, "y":   0.00, "label": "O", "align": "Center"},
+      {"key": "C8", "element": 6, "num_h": 2, "x":  51.81, "y":  -7.20},
+      {"key": "C9", "element": 6, "num_h": 3, "x":  64.28, "y":   0.00}
+    ],
+    "bonds": [
+      {"b": "C4", "e": "N4", "order": 1},
+      {"b": "C4", "e": "C3", "order": 2, "double_pos": "Right"},
+      {"b": "C3", "e": "C2", "order": 1, "cosy": true},
+      {"b": "C2", "e": "C1", "order": 2, "double_pos": "Right"},
+      {"b": "C1", "e": "C6", "order": 1},
+      {"b": "C6", "e": "C5", "order": 2, "double_pos": "Right"},
+      {"b": "C5", "e": "C4", "order": 1},
+      {"b": "C1", "e": "C7", "order": 1},
+      {"b": "C7", "e": "O1", "order": 2, "double_pos": "Center"},
+      {"b": "C7", "e": "O2", "order": 1},
+      {"b": "O2", "e": "C8", "order": 1},
+      {"b": "C8", "e": "C9", "order": 1, "cosy": true}
+    ],
+    "carbon_numbers": [
+      {"text": "1", "x":  19.0, "y":   3.2},
+      {"text": "2", "x":   8.2, "y": -17.4},
+      {"text": "3", "x":  -8.2, "y": -17.4},
+      {"text": "4", "x": -18.2, "y":  -5.4},
+      {"text": "5", "x":  -8.2, "y":  17.6},
+      {"text": "6", "x":   8.2, "y":  17.6},
+      {"text": "7", "x":  26.9, "y":  -1.0},
+      {"text": "8", "x":  51.8, "y": -12.6},
+      {"text": "9", "x":  68.2, "y":   1.2}
+    ],
+    "hmbc_arrows": [
+      {"tail": {"atom": "N4", "dx":  1.0, "dy": -5.2}, "head": {"atom": "C3", "dx": -2.4, "dy": -1.2}, "angle": -75.0},
+      {"tail": {"atom": "C2", "dx":  2.0, "dy": -2.2}, "head": {"atom": "C7", "dx": -2.5, "dy": -1.8}, "angle": -75.0},
+      {"tail": {"atom": "C8", "dx": -1.6, "dy": -2.4}, "head": {"atom": "C7", "dx":  2.4, "dy": -1.8}, "angle":  75.0},
+      {"tail": {"atom": "C9", "dx": -1.5, "dy":  2.4}, "head": {"atom": "C8", "dx":  0.5, "dy":  3.2}, "angle": -80.0},
+      {"tail": {"atom": "C5", "dx":  1.5, "dy":  2.5}, "head": {"atom": "C1", "dx":  0.5, "dy":  3.2}, "angle":  82.0},
+      {"tail": {"atom": "C6", "dx": -1.5, "dy":  3.2}, "head": {"atom": "C4", "dx": -0.8, "dy":  3.0}, "angle": -92.0}
+    ],
+    "noesy_arrows": [],
+    "shift_annotations": [
+      {"text": "5.95",  "kind": "H", "atom": "N4", "dx": -6.0, "dy": -11.0, "align": "Center"},
+      {"text": "153.2", "kind": "C", "atom": "C4", "dx": -4.5, "dy":  10.5, "align": "Right"},
+      {"text": "112.9", "kind": "C", "atom": "C3", "dx": -4.5, "dy": -13.0, "align": "Center"},
+      {"text": "6.56",  "kind": "H", "atom": "C3", "dx": -4.5, "dy": -20.5, "align": "Center"},
+      {"text": "131.2", "kind": "C", "atom": "C2", "dx":  2.5, "dy": -13.0, "align": "Center"},
+      {"text": "7.64",  "kind": "H", "atom": "C2", "dx":  2.5, "dy": -20.5, "align": "Center"},
+      {"text": "112.9", "kind": "C", "atom": "C5", "dx": -4.5, "dy":  13.0, "align": "Center"},
+      {"text": "6.56",  "kind": "H", "atom": "C5", "dx": -4.5, "dy":  20.5, "align": "Center"},
+      {"text": "131.2", "kind": "C", "atom": "C6", "dx":  4.5, "dy":  13.0, "align": "Center"},
+      {"text": "7.64",  "kind": "H", "atom": "C6", "dx":  4.5, "dy":  20.5, "align": "Center"},
+      {"text": "116.4", "kind": "C", "atom": "C1", "dx":  9.5, "dy":  11.5, "align": "Left"},
+      {"text": "165.8", "kind": "C", "atom": "O1", "dx":  2.5, "dy": -11.5, "align": "Center"},
+      {"text": "59.8",  "kind": "C", "atom": "C8", "dx":  0.0, "dy": -13.5, "align": "Center"},
+      {"text": "4.20",  "kind": "H", "atom": "C8", "dx":  0.0, "dy": -21.0, "align": "Center"},
+      {"text": "14.4",  "kind": "C", "atom": "C9", "dx":  0.0, "dy":  10.5, "align": "Center"},
+      {"text": "1.27",  "kind": "H", "atom": "C9", "dx":  0.0, "dy":  18.0, "align": "Center"}
+    ]
+  },
+  "assignment_table": {
+    "figure_scale": 1.18,
+    "include_cosy": true,
+    "noesy_column_name": null,
+    "footnote": "Public reference example (ethyl 4-aminobenzoate, benzocaine, C<sub>9</sub>H<sub>11</sub>NO<sub>2</sub>) for style demonstration.",
+    "rows": [
+      {"pos": "1",    "dc": "116.4, C",   "dh": "",                "cosy": "",     "hmbc": "",           "lit_dc": "116.5, C",   "lit_dh": ""},
+      {"pos": "2, 6", "dc": "131.2, CH",  "dh": "7.64, d (8.6)",   "cosy": "3, 5", "hmbc": "2/6, 4, 7",  "lit_dc": "131.2, CH",  "lit_dh": "7.63, d (8.6)"},
+      {"pos": "3, 5", "dc": "112.9, CH",  "dh": "6.56, d (8.6)",   "cosy": "2, 6", "hmbc": "1, 3/5, 4",  "lit_dc": "112.9, CH",  "lit_dh": "6.55, d (8.6)"},
+      {"pos": "4",    "dc": "153.2, C",   "dh": "",                "cosy": "",     "hmbc": "",           "lit_dc": "153.1, C",   "lit_dh": ""},
+      {"pos": "7",    "dc": "165.8, C",   "dh": "",                "cosy": "",     "hmbc": "",           "lit_dc": "165.8, C",   "lit_dh": ""},
+      {"pos": "8",    "dc": "59.8, CH2",  "dh": "4.20, q (7.1)",   "cosy": "9",    "hmbc": "7, 9",       "lit_dc": "59.8, CH2",  "lit_dh": "4.20, q (7.1)"},
+      {"pos": "9",    "dc": "14.4, CH3",  "dh": "1.27, t (7.1)",   "cosy": "8",    "hmbc": "8",          "lit_dc": "14.4, CH3",  "lit_dh": "1.27, t (7.1)"},
+      {"pos": "4-NH2","dc": "",           "dh": "5.95, br s",      "cosy": "",     "hmbc": "3, 5",       "lit_dc": "",           "lit_dh": "5.94, br s"}
+    ]
+  }
+}

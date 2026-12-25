@@ -1,0 +1,27 @@
+# Python bytecode & environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Proprietary / unpublished NMR raw & working files (NEVER commit user lab data)
+*.mnova
+*.cdx
+*.fid
+*.ser
+*.2rr
+scratch/
+tmp/
+_qa_tmp/
+*-SI样式/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*.docx
+*.tmp
+.vscode/
+.idea/

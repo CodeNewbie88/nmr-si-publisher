@@ -1,0 +1,834 @@
+#!/usr/bin/env python3
+"""Generic ACS Document 1996 5-panel ChemDraw (.cdxml) generator and 600-dpi vector
+renderer supporting:
+  Panel 1 (Top-Left):    Pure black unnumbered structure (for SI spectra)
+  Panel 2 (Top-Right):   Pure black carbon-numbered structure (backup)
+  Panel 3 (Mid-Left):    Multi-heteroatom colored-bold numbered structure (for Word table)
+                         (O red, N blue, S amber, F/Cl green, Br maroon, I purple, P orange)
+  Panel 4 (Mid-Right):   2D key correlation diagram (red bold COSY bonds, blue curved HMBC
+                         arrows, optional magenta dashed double-headed NOESY/ROESY arrows + legend)
+  Panel 5 (Bottom-Left): Pure black carbon-numbered structure WITH chemical shift annotations
+                         next to corresponding atoms (13C shifts in black, 1H shifts in blue)
+                         + concise color key."""
+import argparse
+import json
+import math
+import os
+import re
+import xml.etree.ElementTree as ET
+import fitz
+import numpy as np
+from PIL import Image
+
+# Color index table matching references/cdxml_and_word_spec.md
+COLORTABLE_ENTRIES = [
+    (1.00, 1.00, 1.00),  # 2: white
+    (0.00, 0.00, 0.00),  # 3: black
+    (1.00, 0.00, 0.00),  # 4: red (O, COSY)
+    (1.00, 1.00, 0.00),  # 5: yellow (standard slot)
+    (0.00, 1.00, 0.00),  # 6: green (standard slot)
+    (0.00, 1.00, 1.00),  # 7: cyan (standard slot)
+    (0.00, 0.00, 1.00),  # 8: blue (N, HMBC, 1H shifts)
+    (1.00, 0.00, 1.00),  # 9: magenta (NOESY/ROESY)
+    (0.78, 0.50, 0.00),  # 10: dark amber (S)
+    (0.00, 0.50, 0.00),  # 11: forest green (F, Cl)
+    (0.55, 0.15, 0.00),  # 12: maroon brown (Br)
+    (0.42, 0.05, 0.68),  # 13: deep purple (I)
+    (0.85, 0.37, 0.01),  # 14: deep orange (P)
+]
+
+ELEM_COLOR_IDX = {
+    8: 4,    # O -> red
+    7: 8,    # N -> blue
+    16: 10,  # S -> dark amber
+    9: 11,   # F -> forest green
+    17: 11,  # Cl -> forest green
+    35: 12,  # Br -> maroon brown
+    53: 13,  # I -> deep purple
+    15: 14,  # P -> deep orange
+}
+
+ELEM_COLOR_RGB = {
+    0: (0.0, 0.0, 0.0),
+    3: (0.0, 0.0, 0.0),
+    4: (1.0, 0.0, 0.0),
+    8: (0.0, 0.0, 1.0),
+    9: (1.0, 0.0, 1.0),
+    10: (0.78, 0.50, 0.00),
+    11: (0.00, 0.50, 0.00),
+    12: (0.55, 0.15, 0.00),
+    13: (0.42, 0.05, 0.68),
+    14: (0.85, 0.37, 0.01),
+}
+
+
+def compute_arc_params(tail, head, ang_deg):
+    tx, ty = tail
+    hx, hy = head
+    mx, my = (tx + hx) / 2.0, (ty + hy) / 2.0
+    dx, dy = hx - tx, hy - ty
+    L = math.hypot(dx, dy)
+    if L < 1e-6:
+        raise ValueError("Arrow tail and head coincide")
+    abs_rad = math.radians(abs(ang_deg))
+    R_arc = (L / 2.0) / math.sin(abs_rad / 2.0)
+    d = (L / 2.0) / math.tan(abs_rad / 2.0)
+    nx, ny = -dy / L, dx / L
+    sign = 1.0 if ang_deg < 0 else -1.0
+    cx = mx + sign * d * nx
+    cy = my + sign * d * ny
+    return {
+        "tail": (tx, ty), "head": (hx, hy), "center": (cx, cy), "R": R_arc,
+        "major": (cx + R_arc, cy), "minor": (cx, cy + R_arc), "ang_deg": ang_deg,
+    }
+
+
+def split_formula_runs(label):
+    out = []
+    for part in re.split(r"(\d+)", label):
+        if not part:
+            continue
+        out.append((part, part.isdigit()))
+    return out
+
+
+class IDGen:
+    def __init__(self, start=100):
+        self.cur = start
+    def next(self):
+        self.cur += 1
+        return self.cur
+
+
+def make_cdxml_header(name, bbox):
+    colors_xml = "\n".join(
+        f'<color r="{r:.4f}" g="{g:.4f}" b="{b:.4f}"/>'
+        for r, g, b in COLORTABLE_ENTRIES
+    )
+    return f'''<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE CDXML SYSTEM "http://www.cambridgesoft.com/xml/cdxml.dtd" >
+<CDXML
+ CreationProgram="ChemDraw 20.0.0.41"
+ Name="{name}"
+ BoundingBox="{bbox}"
+ WindowPosition="0 0"
+ WindowSize="0 0"
+ FractionalWidths="yes"
+ InterpretChemically="yes"
+ ShowAtomQuery="yes"
+ ShowAtomStereo="no"
+ ShowAtomEnhancedStereo="yes"
+ ShowAtomNumber="no"
+ ShowResidueID="no"
+ ShowBondQuery="yes"
+ ShowBondRxn="yes"
+ ShowBondStereo="no"
+ ShowTerminalCarbonLabels="no"
+ ShowNonTerminalCarbonLabels="no"
+ HideImplicitHydrogens="no"
+ LabelFont="3"
+ LabelSize="10"
+ LabelFace="96"
+ CaptionFont="3"
+ CaptionSize="10"
+ HashSpacing="2.50"
+ MarginWidth="1.60"
+ LineWidth="0.60"
+ BoldWidth="2"
+ BondLength="14.40"
+ BondSpacing="18"
+ ChainAngle="120"
+ LabelJustification="Auto"
+ CaptionJustification="Left"
+ AminoAcidTermini="HOH"
+ ShowSequenceTermini="yes"
+ ShowSequenceBonds="yes"
+ ShowSequenceUnlinkedBranches="no"
+ ResidueWrapCount="40"
+ ResidueBlockCount="10"
+ ResidueZigZag="yes"
+ NumberResidueBlocks="no"
+ PrintMargins="36 36 36 36"
+ color="0"
+ bgcolor="1"
+><colortable>
+{colors_xml}
+</colortable><fonttable>
+<font id="3" charset="iso-8859-1" name="Arial"/>
+</fonttable><page
+ id="1"
+ BoundingBox="0 0 540 720"
+ HeaderPosition="36"
+ FooterPosition="36"
+ PrintTrimMarks="yes"
+ HeightPages="1"
+ WidthPages="1"
+>'''
+
+
+def resolve_pt(atom_pos, pt_spec):
+    """Resolve either [x, y] or {"atom": "C8", "dx": 0.5, "dy": -2.8} or {"x": ..., "y": ...}."""
+    if isinstance(pt_spec, dict):
+        if "atom" in pt_spec:
+            ax, ay = atom_pos[pt_spec["atom"]]
+            return (ax + float(pt_spec.get("dx", 0.0)), ay + float(pt_spec.get("dy", 0.0)))
+        return (float(pt_spec["x"]), float(pt_spec["y"]))
+    return (float(pt_spec[0]), float(pt_spec[1]))
+
+
+def build_fragment_xml(idg, zgen, struct_cfg, comp_label, ox, oy, mode):
+    """
+    mode:
+      'black_unnum'      : pure black unnumbered (SI)
+      'black_num'        : pure black numbered (backup)
+      'colored_num'      : multi-heteroatom colored-bold numbered (Word table)
+      'corr_2d'          : black-bold heteroatoms + COSY/HMBC/NOESY correlations
+      'black_num_shifts' : pure black numbered + 13C (black) & 1H (blue) chemical shifts
+    """
+    atoms = struct_cfg["atoms"]
+    bonds = struct_cfg["bonds"]
+    atom_pos = {a["key"]: (float(a["x"]), float(a["y"])) for a in atoms}
+
+    frag_id = idg.next()
+    frag_z = zgen.next()
+    node_ids = {}
+    lines = []
+    xs, ys = [], []
+
+    for a in atoms:
+        nid = idg.next(); nz = zgen.next()
+        node_ids[a["key"]] = nid
+        x, y = ox + float(a["x"]), oy + float(a["y"])
+        xs.append(x); ys.append(y)
+        elem = int(a.get("element", 6))
+        lbl = a.get("label")
+        if elem == 6 and not lbl:
+            lines.append(f'  <n id="{nid}" p="{x:.2f} {y:.2f}" Z="{nz}" AS="N"/>')
+        else:
+            nh = a.get("num_h", 0)
+            align = a.get("align", "Left")
+            if mode == "colored_num":
+                col_idx = ELEM_COLOR_IDX.get(elem, 0)
+                face_main = "97"
+                col_attr = f' color="{col_idx}"' if col_idx != 0 else ""
+            elif mode == "corr_2d":
+                col_idx = 0
+                face_main = "97"
+                col_attr = ""
+            else:
+                col_idx = 0
+                face_main = "96"
+                col_attr = ""
+
+            est_w = max(7.8, len(lbl) * 6.8)
+            if align == "Right":
+                tx = x + 3.90
+                bb = f'{tx-est_w:.2f} {y-4.60:.2f} {tx:.2f} {y+4.00:.2f}'
+                align_attr = ' LabelJustification="Right" Justification="Right" LabelAlignment="Right"'
+            else:
+                tx = x - 3.90
+                bb = f'{tx:.2f} {y-4.60:.2f} {tx+est_w:.2f} {y+4.00:.2f}'
+                align_attr = ' LabelJustification="Left" LabelAlignment="Left"' if len(lbl) > 1 else ' LabelJustification="Left"'
+
+            s_runs = []
+            for seg, is_sub in split_formula_runs(lbl):
+                fcode = "33" if (is_sub and face_main == "97") else ("32" if is_sub else face_main)
+                s_runs.append(f'<s font="3" size="10" color="{col_idx}" face="{fcode}">{seg}</s>')
+            lines.append(
+                f'  <n id="{nid}" p="{x:.2f} {y:.2f}" Z="{nz}"{col_attr} Element="{elem}" NumHydrogens="{nh}" NeedsClean="yes" AS="N">'
+                f'<t p="{tx:.2f} {y+3.90:.2f}" BoundingBox="{bb}"{col_attr}{align_attr}>'
+                f'{"".join(s_runs)}</t></n>'
+            )
+
+    for b in bonds:
+        bid = idg.next(); bz = zgen.next()
+        attrs = [f'id="{bid}"', f'Z="{bz}"', f'B="{node_ids[b["b"]]}"', f'E="{node_ids[b["e"]]}"']
+        order = int(b.get("order", 1))
+        if order != 1:
+            attrs.append(f'Order="{order}"')
+            if b.get("double_pos"):
+                attrs.append(f'DoublePosition="{b["double_pos"]}"')
+        if b.get("stereo") == "Wedged":
+            attrs.append('Display="WedgeBegin"')
+        elif b.get("stereo") == "Hashed":
+            attrs.append('Display="WedgedHashBegin"')
+        if mode == "corr_2d" and b.get("cosy", False):
+            attrs.append('color="4"')
+            attrs.append('Display="Bold"')
+        attrs.append('BS="N"')
+        lines.append(f'  <b {" ".join(attrs)}/>')
+
+    frag_bb = f'{min(xs)-8:.2f} {min(ys)-8:.2f} {max(xs)+14:.2f} {max(ys)+8:.2f}'
+    xml_parts = [f'<fragment id="{frag_id}" BoundingBox="{frag_bb}" Z="{frag_z}">'] + lines + ['</fragment>']
+
+    # Carbon numbers (6 pt black) on panels 2, 3, and 5
+    if mode in ("black_num", "colored_num", "black_num_shifts"):
+        for cn in struct_cfg.get("carbon_numbers", []):
+            tid = idg.next(); tz = zgen.next()
+            nx, ny = float(cn["x"]), float(cn["y"])
+            px, py = ox + nx - 1.7, oy + ny + 2.2
+            bb = f'{px:.2f} {py-5.4:.2f} {px+3.6:.2f} {py+1.5:.2f}'
+            xml_parts.append(
+                f'<t id="{tid}" p="{px:.2f} {py:.2f}" BoundingBox="{bb}" Z="{tz}" '
+                f'InterpretChemically="no" LineHeight="auto">'
+                f'<s font="3" size="6" color="0">{cn["text"]}</s></t>'
+            )
+
+    # Chemical shift annotations (Panel 5: 13C black color="0", 1H blue color="8", Arial 6.5 pt)
+    if mode == "black_num_shifts":
+        for sh in struct_cfg.get("shift_annotations", []):
+            sx, sy = resolve_pt(atom_pos, sh)
+            txt = str(sh["text"])
+            kind = str(sh.get("kind", "C")).upper()
+            align = sh.get("align", "Center")
+            col_idx = "8" if kind == "H" else "0"
+            col_attr = ' color="8"' if kind == "H" else ""
+            fs = float(sh.get("size", 6.5))
+            est_w = len(txt) * fs * 0.56
+            px = ox + sx
+            py = oy + sy + fs * 0.36
+            if align == "Right":
+                bb = f'{px-est_w:.2f} {py-fs*0.9:.2f} {px:.2f} {py+1.5:.2f}'
+                j_attr = ' CaptionJustification="Right" Justification="Right"'
+            elif align == "Left":
+                bb = f'{px:.2f} {py-fs*0.9:.2f} {px+est_w:.2f} {py+1.5:.2f}'
+                j_attr = ' CaptionJustification="Left" Justification="Left"'
+            else:
+                bb = f'{px-est_w/2:.2f} {py-fs*0.9:.2f} {px+est_w/2:.2f} {py+1.5:.2f}'
+                j_attr = ' CaptionJustification="Center" Justification="Center"'
+            tid = idg.next(); tz = zgen.next()
+            xml_parts.append(
+                f'<t id="{tid}" p="{px:.2f} {py:.2f}" BoundingBox="{bb}" Z="{tz}"{col_attr} '
+                f'InterpretChemically="no"{j_attr} LineHeight="auto">'
+                f'<s font="3" size="{fs:.1f}" color="{col_idx}">{txt}</s></t>'
+            )
+
+    if mode == "corr_2d":
+        for arr in struct_cfg.get("hmbc_arrows", []):
+            t_loc = resolve_pt(atom_pos, arr["tail"])
+            h_loc = resolve_pt(atom_pos, arr["head"])
+            ang = float(arr["angle"])
+            arc = compute_arc_params((ox + t_loc[0], oy + t_loc[1]), (ox + h_loc[0], oy + h_loc[1]), ang)
+            aid = idg.next(); az = zgen.next()
+            tx, ty = arc["tail"]; hx, hy = arc["head"]; cx, cy = arc["center"]
+            majx, majy = arc["major"]; minx, miny = arc["minor"]
+            xml_parts.append(
+                f'<arrow id="{aid}" BoundingBox="{min(tx,hx)-2:.2f} {min(ty,hy)-2:.2f} {max(tx,hx)+2:.2f} {max(ty,hy)+2:.2f}" Z="{az}" '
+                f'color="8" FillType="None" ArrowheadHead="Full" ArrowheadType="Solid" '
+                f'HeadSize="800" ArrowheadCenterSize="700" ArrowheadWidth="200" AngularSize="{ang:.1f}" '
+                f'Head3D="{hx:.2f} {hy:.2f} 0" Tail3D="{tx:.2f} {ty:.2f} 0" '
+                f'Center3D="{cx:.2f} {cy:.2f} 0" MajorAxisEnd3D="{majx:.2f} {majy:.2f} 0" '
+                f'MinorAxisEnd3D="{minx:.2f} {miny:.2f} 0"/>'
+            )
+        for arr in struct_cfg.get("noesy_arrows", []):
+            t_loc = resolve_pt(atom_pos, arr["tail"])
+            h_loc = resolve_pt(atom_pos, arr["head"])
+            ang = float(arr["angle"])
+            arc = compute_arc_params((ox + t_loc[0], oy + t_loc[1]), (ox + h_loc[0], oy + h_loc[1]), ang)
+            aid = idg.next(); az = zgen.next()
+            tx, ty = arc["tail"]; hx, hy = arc["head"]; cx, cy = arc["center"]
+            majx, majy = arc["major"]; minx, miny = arc["minor"]
+            xml_parts.append(
+                f'<arrow id="{aid}" BoundingBox="{min(tx,hx)-2:.2f} {min(ty,hy)-2:.2f} {max(tx,hx)+2:.2f} {max(ty,hy)+2:.2f}" Z="{az}" '
+                f'color="9" LineType="Dashed" FillType="None" ArrowheadHead="Full" ArrowheadTail="Full" ArrowheadType="Solid" '
+                f'HeadSize="800" ArrowheadCenterSize="700" ArrowheadWidth="200" AngularSize="{ang:.1f}" '
+                f'Head3D="{hx:.2f} {hy:.2f} 0" Tail3D="{tx:.2f} {ty:.2f} 0" '
+                f'Center3D="{cx:.2f} {cy:.2f} 0" MajorAxisEnd3D="{majx:.2f} {majy:.2f} 0" '
+                f'MinorAxisEnd3D="{minx:.2f} {miny:.2f} 0"/>'
+            )
+
+    cap_dx = float(struct_cfg.get("caption_offset_x", 0.0))
+    base_cap_dy = float(struct_cfg.get("caption_offset_y", max(float(a["y"]) for a in atoms) + 18.0))
+    # Give Panel 5 a little extra vertical drop if bottom shifts extend below the skeleton
+    if mode == "black_num_shifts" and struct_cfg.get("shift_annotations"):
+        max_sh_y = max(resolve_pt(atom_pos, sh)[1] for sh in struct_cfg["shift_annotations"])
+        cap_dy = max(base_cap_dy, max_sh_y + 18.0)
+    else:
+        cap_dy = base_cap_dy
+
+    lid = idg.next(); lz = zgen.next()
+    lx_c, ly_c = ox + cap_dx, oy + cap_dy
+    xml_parts.append(
+        f'<t id="{lid}" p="{lx_c:.2f} {ly_c:.2f}" BoundingBox="{lx_c-20:.2f} {ly_c-9:.2f} {lx_c+20:.2f} {ly_c+2.5:.2f}" '
+        f'Z="{lz}" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto">'
+        f'<s font="3" size="10" color="0" face="1">{comp_label}</s></t>'
+    )
+    return "\n".join(xml_parts)
+
+
+def build_legend_xml(idg, zgen, lx, ly, has_cosy, has_hmbc, noesy_label=None):
+    parts = []
+    cur_y = ly
+    if has_cosy:
+        # Use non-chemical bold red <arrow> without arrowhead so ChemDraw NEVER shows a red squiggly chemical warning!
+        aid = idg.next(); az = zgen.next()
+        parts.append(
+            f'<arrow id="{aid}" BoundingBox="{lx:.2f} {cur_y-1:.2f} {lx+18:.2f} {cur_y+1:.2f}" Z="{az}" '
+            f'color="4" LineType="Bold" FillType="None" '
+            f'Head3D="{lx+18:.2f} {cur_y:.2f} 0" Tail3D="{lx:.2f} {cur_y:.2f} 0"/>'
+        )
+        t1 = idg.next(); tz1 = zgen.next()
+        parts.append(
+            f'<t id="{t1}" p="{lx+26:.2f} {cur_y+3.6:.2f}" BoundingBox="{lx+26:.2f} {cur_y-5.5:.2f} {lx+56:.2f} {cur_y+5.0:.2f}" '
+            f'Z="{tz1}" InterpretChemically="no" LineHeight="auto">'
+            f'<s font="3" size="10" color="0">COSY</s></t>'
+        )
+        cur_y += 19.0
+    if has_hmbc:
+        arc = compute_arc_params((lx, cur_y + 1.5), (lx + 18.0, cur_y + 1.5), -70.0)
+        aid = idg.next(); az = zgen.next()
+        tx, ty = arc["tail"]; hx, hy = arc["head"]; cx, cy = arc["center"]
+        majx, majy = arc["major"]; minx, miny = arc["minor"]
+        parts.append(
+            f'<arrow id="{aid}" BoundingBox="{lx:.2f} {cur_y-4:.2f} {lx+18:.2f} {cur_y+3:.2f}" Z="{az}" '
+            f'color="8" FillType="None" ArrowheadHead="Full" ArrowheadType="Solid" '
+            f'HeadSize="800" ArrowheadCenterSize="700" ArrowheadWidth="200" AngularSize="-70.0" '
+            f'Head3D="{hx:.2f} {hy:.2f} 0" Tail3D="{tx:.2f} {ty:.2f} 0" '
+            f'Center3D="{cx:.2f} {cy:.2f} 0" MajorAxisEnd3D="{majx:.2f} {majy:.2f} 0" '
+            f'MinorAxisEnd3D="{minx:.2f} {miny:.2f} 0"/>'
+        )
+        t2 = idg.next(); tz2 = zgen.next()
+        parts.append(
+            f'<t id="{t2}" p="{lx+26:.2f} {cur_y+3.6:.2f}" BoundingBox="{lx+26:.2f} {cur_y-5.5:.2f} {lx+56:.2f} {cur_y+5.0:.2f}" '
+            f'Z="{tz2}" InterpretChemically="no" LineHeight="auto">'
+            f'<s font="3" size="10" color="0">HMBC</s></t>'
+        )
+        cur_y += 19.0
+    if noesy_label:
+        arc = compute_arc_params((lx, cur_y + 1.5), (lx + 18.0, cur_y + 1.5), -70.0)
+        aid = idg.next(); az = zgen.next()
+        tx, ty = arc["tail"]; hx, hy = arc["head"]; cx, cy = arc["center"]
+        majx, majy = arc["major"]; minx, miny = arc["minor"]
+        parts.append(
+            f'<arrow id="{aid}" BoundingBox="{lx:.2f} {cur_y-4:.2f} {lx+18:.2f} {cur_y+3:.2f}" Z="{az}" '
+            f'color="9" LineType="Dashed" FillType="None" ArrowheadHead="Full" ArrowheadTail="Full" ArrowheadType="Solid" '
+            f'HeadSize="800" ArrowheadCenterSize="700" ArrowheadWidth="200" AngularSize="-70.0" '
+            f'Head3D="{hx:.2f} {hy:.2f} 0" Tail3D="{tx:.2f} {ty:.2f} 0" '
+            f'Center3D="{cx:.2f} {cy:.2f} 0" MajorAxisEnd3D="{majx:.2f} {majy:.2f} 0" '
+            f'MinorAxisEnd3D="{minx:.2f} {miny:.2f} 0"/>'
+        )
+        t3 = idg.next(); tz3 = zgen.next()
+        parts.append(
+            f'<t id="{t3}" p="{lx+26:.2f} {cur_y+3.6:.2f}" BoundingBox="{lx+26:.2f} {cur_y-5.5:.2f} {lx+66:.2f} {cur_y+5.0:.2f}" '
+            f'Z="{tz3}" InterpretChemically="no" LineHeight="auto">'
+            f'<s font="3" size="10" color="0">{noesy_label}</s></t>'
+        )
+    return "\n".join(parts)
+
+
+def build_shift_legend_xml(idg, zgen, lx, ly):
+    """Compact pure-ASCII color legend beside Panel 5 (13C black, 1H blue)."""
+    t1 = idg.next(); tz1 = zgen.next()
+    t2 = idg.next(); tz2 = zgen.next()
+    return "\n".join([
+        f'<t id="{t1}" p="{lx:.2f} {ly:.2f}" BoundingBox="{lx:.2f} {ly-8:.2f} {lx+68:.2f} {ly+2:.2f}" '
+        f'Z="{tz1}" InterpretChemically="no" LineHeight="auto">'
+        f'<s font="3" size="8" color="0" face="64">13</s><s font="3" size="8" color="0">C shift (ppm)</s></t>',
+        f'<t id="{t2}" p="{lx:.2f} {ly+15:.2f}" BoundingBox="{lx:.2f} {ly+7:.2f} {lx+68:.2f} {ly+17:.2f}" '
+        f'Z="{tz2}" color="8" InterpretChemically="no" LineHeight="auto">'
+        f'<s font="3" size="8" color="8" face="64">1</s><s font="3" size="8" color="8">H shift (ppm)</s></t>',
+    ])
+
+
+# ==============================================================================
+# PyMuPDF Vector Renderer (exact match to CDXML ACS 1996 specs)
+# ==============================================================================
+FONT_DIR = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+FONT_ARIAL = fitz.Font(fontfile=os.path.join(FONT_DIR, "arial.ttf"))
+FONT_ARIAL_BD = fitz.Font(fontfile=os.path.join(FONT_DIR, "arialbd.ttf"))
+
+
+def trim_segment(p1, p2, trim1, trim2):
+    dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+    L = math.hypot(dx, dy)
+    if L < 1e-6:
+        return p1, p2
+    ux, uy = dx / L, dy / L
+    return (p1[0] + ux * trim1, p1[1] + uy * trim1), (p2[0] - ux * trim2, p2[1] - uy * trim2)
+
+
+def draw_curved_arrow(page, tail, head, ang_deg, color=(0.0, 0.0, 1.0), lw=0.65, dashed=False, double_head=False):
+    arc = compute_arc_params(tail, head, ang_deg)
+    cx, cy = arc["center"]
+    R_arc = arc["R"]
+    tx, ty = tail; hx, hy = head
+    th0 = math.atan2(ty - cy, tx - cx)
+    sweep = math.radians(-ang_deg)
+
+    head_len = 3.2
+    head_half_w = 1.15
+    d_ang = (head_len * 0.72) / R_arc
+    start_a = th0 + (math.copysign(d_ang, sweep) if double_head else 0.0)
+    end_a = th0 + sweep - math.copysign(d_ang, sweep)
+    eff_sweep = end_a - start_a
+    steps = max(28, int(abs(math.degrees(eff_sweep)) / 2.0))
+    pts = [fitz.Point(cx + R_arc * math.cos(start_a + eff_sweep * i / steps),
+                      cy + R_arc * math.sin(start_a + eff_sweep * i / steps))
+           for i in range(steps + 1)]
+
+    sh1 = page.new_shape()
+    sh1.draw_polyline(pts)
+    sh1.finish(color=color, fill=None, width=lw, lineCap=1, lineJoin=1,
+               closePath=False, dashes="[2.2 1.8] 0" if dashed else None)
+    sh1.commit()
+
+    def draw_head(px, py, angle_at_tip, direction_sign):
+        tan_x = -direction_sign * math.sin(angle_at_tip)
+        tan_y = direction_sign * math.cos(angle_at_tip)
+        nrm_x, nrm_y = -tan_y, tan_x
+        tip = fitz.Point(px, py)
+        bx, by = px - head_len * tan_x, py - head_len * tan_y
+        nx, ny = px - head_len * 0.75 * tan_x, py - head_len * 0.75 * tan_y
+        sh2 = page.new_shape()
+        sh2.draw_polyline([
+            tip,
+            fitz.Point(bx + head_half_w * nrm_x, by + head_half_w * nrm_y),
+            fitz.Point(nx, ny),
+            fitz.Point(bx - head_half_w * nrm_x, by - head_half_w * nrm_y),
+        ])
+        sh2.finish(color=color, fill=color, width=0.05, closePath=True)
+        sh2.commit()
+
+    sgn = 1.0 if sweep > 0 else -1.0
+    draw_head(hx, hy, th0 + sweep, sgn)
+    if double_head:
+        draw_head(tx, ty, th0, -sgn)
+
+
+def draw_formula_label(page, x, y, label, align, fnt, color, fs=10.0):
+    runs = split_formula_runs(label)
+    widths = [fnt.text_length(s, fontsize=fs * (0.72 if sub else 1.0)) for s, sub in runs]
+    total_w = sum(widths)
+    if align == "Right":
+        last_w = fnt.text_length(label[-1], fontsize=fs)
+        cx = x + last_w / 2.0 - total_w
+    elif align == "Center":
+        cx = x - total_w / 2.0
+    else:
+        first_w = fnt.text_length(label[0], fontsize=fs)
+        cx = x - first_w / 2.0
+
+    base_y = y + 3.58
+    tw = fitz.TextWriter(page.rect)
+    for (seg, is_sub), w in zip(runs, widths):
+        cur_fs = fs * (0.72 if is_sub else 1.0)
+        dy = 2.1 if is_sub else 0.0
+        tw.append((cx, base_y + dy), seg, font=fnt, fontsize=cur_fs)
+        cx += w
+    tw.write_text(page, color=color)
+
+
+def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode):
+    atoms = struct_cfg["atoms"]
+    bonds = struct_cfg["bonds"]
+    atom_map = {a["key"]: a for a in atoms}
+    atom_pos = {a["key"]: (float(a["x"]), float(a["y"])) for a in atoms}
+    B_LEN = 14.40
+
+    cosy_edges = []
+    for b in bonds:
+        if mode == "corr_2d" and b.get("cosy", False):
+            cosy_edges.append(b)
+            continue
+        a1, a2 = atom_map[b["b"]], atom_map[b["e"]]
+        p1 = (ox + float(a1["x"]), oy + float(a1["y"]))
+        p2 = (ox + float(a2["x"]), oy + float(a2["y"]))
+        t1 = 5.4 if (int(a1.get("element", 6)) != 6 or a1.get("label")) else 0.0
+        t2 = 5.4 if (int(a2.get("element", 6)) != 6 or a2.get("label")) else 0.0
+        q1, q2 = trim_segment(p1, p2, t1, t2)
+        dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+        L = math.hypot(dx, dy)
+        nx, ny = -dy / L, dx / L
+        sep = B_LEN * 0.18
+        order = int(b.get("order", 1))
+        dpos = b.get("double_pos", "Center")
+
+        sh = page.new_shape()
+        if order == 1:
+            sh.draw_line(fitz.Point(*q1), fitz.Point(*q2))
+            sh.finish(color=(0, 0, 0), width=0.65, lineCap=1)
+        elif order == 2:
+            if dpos == "Center":
+                half = sep / 2.0
+                sh.draw_line(fitz.Point(q1[0] + nx * half, q1[1] + ny * half),
+                             fitz.Point(q2[0] + nx * half, q2[1] + ny * half))
+                sh.draw_line(fitz.Point(q1[0] - nx * half, q1[1] - ny * half),
+                             fitz.Point(q2[0] - nx * half, q2[1] - ny * half))
+            else:
+                sgn = 1.0 if dpos == "Right" else -1.0
+                sh.draw_line(fitz.Point(*q1), fitz.Point(*q2))
+                s1, s2 = trim_segment(p1, p2, 2.0, 2.0)
+                sh.draw_line(fitz.Point(s1[0] + sgn * nx * sep, s1[1] + sgn * ny * sep),
+                             fitz.Point(s2[0] + sgn * nx * sep, s2[1] + sgn * ny * sep))
+            sh.finish(color=(0, 0, 0), width=0.65, lineCap=1)
+        elif order == 3:
+            sh.draw_line(fitz.Point(*q1), fitz.Point(*q2))
+            sh.draw_line(fitz.Point(q1[0] + nx * sep, q1[1] + ny * sep),
+                         fitz.Point(q2[0] + nx * sep, q2[1] + ny * sep))
+            sh.draw_line(fitz.Point(q1[0] - nx * sep, q1[1] - ny * sep),
+                         fitz.Point(q2[0] - nx * sep, q2[1] - ny * sep))
+            sh.finish(color=(0, 0, 0), width=0.65, lineCap=1)
+        sh.commit()
+
+    if mode == "corr_2d" and cosy_edges:
+        for b in cosy_edges:
+            a1, a2 = atom_map[b["b"]], atom_map[b["e"]]
+            p1 = (ox + float(a1["x"]), oy + float(a1["y"]))
+            p2 = (ox + float(a2["x"]), oy + float(a2["y"]))
+            t1 = 5.4 if (int(a1.get("element", 6)) != 6 or a1.get("label")) else 0.0
+            t2 = 5.4 if (int(a2.get("element", 6)) != 6 or a2.get("label")) else 0.0
+            q1, q2 = trim_segment(p1, p2, t1, t2)
+            shc = page.new_shape()
+            shc.draw_line(fitz.Point(*q1), fitz.Point(*q2))
+            shc.finish(color=(1.0, 0.0, 0.0), width=2.0, lineCap=1, lineJoin=1)
+            shc.commit()
+            if int(b.get("order", 1)) == 2 and b.get("double_pos") in ("Left", "Right"):
+                dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+                L = math.hypot(dx, dy)
+                nx, ny = -dy / L, dx / L
+                sgn = 1.0 if b["double_pos"] == "Right" else -1.0
+                sep = B_LEN * 0.18
+                s1, s2 = trim_segment(p1, p2, 2.2, 2.2)
+                shp = page.new_shape()
+                shp.draw_line(fitz.Point(s1[0] + sgn * nx * sep, s1[1] + sgn * ny * sep),
+                              fitz.Point(s2[0] + sgn * nx * sep, s2[1] + sgn * ny * sep))
+                shp.finish(color=(0, 0, 0), width=0.65, lineCap=1)
+                shp.commit()
+
+    for a in atoms:
+        lbl = a.get("label")
+        if not lbl:
+            continue
+        elem = int(a.get("element", 6))
+        x, y = ox + float(a["x"]), oy + float(a["y"])
+        if mode == "colored_num":
+            col = ELEM_COLOR_RGB.get(ELEM_COLOR_IDX.get(elem, 0), (0, 0, 0))
+            fnt = FONT_ARIAL_BD
+        elif mode == "corr_2d":
+            col = (0, 0, 0)
+            fnt = FONT_ARIAL_BD
+        else:
+            col = (0, 0, 0)
+            fnt = FONT_ARIAL
+        draw_formula_label(page, x, y, lbl, a.get("align", "Left"), fnt, col, fs=10.0)
+
+    if mode in ("black_num", "colored_num", "black_num_shifts"):
+        for cn in struct_cfg.get("carbon_numbers", []):
+            txt = str(cn["text"])
+            w = FONT_ARIAL.text_length(txt, fontsize=6.0)
+            tw = fitz.TextWriter(page.rect)
+            tw.append((ox + float(cn["x"]) - w / 2.0, oy + float(cn["y"]) + 2.15), txt, font=FONT_ARIAL, fontsize=6.0)
+            tw.write_text(page, color=(0, 0, 0))
+
+    if mode == "black_num_shifts":
+        for sh in struct_cfg.get("shift_annotations", []):
+            sx, sy = resolve_pt(atom_pos, sh)
+            txt = str(sh["text"])
+            kind = str(sh.get("kind", "C")).upper()
+            align = sh.get("align", "Center")
+            fs = float(sh.get("size", 6.5))
+            col = (0.0, 0.0, 1.0) if kind == "H" else (0.0, 0.0, 0.0)
+            w = FONT_ARIAL.text_length(txt, fontsize=fs)
+            if align == "Right":
+                tx = ox + sx - w
+            elif align == "Left":
+                tx = ox + sx
+            else:
+                tx = ox + sx - w / 2.0
+            ty = oy + sy + fs * 0.36
+            tw = fitz.TextWriter(page.rect)
+            tw.append((tx, ty), txt, font=FONT_ARIAL, fontsize=fs)
+            tw.write_text(page, color=col)
+
+    if mode == "corr_2d":
+        for arr in struct_cfg.get("hmbc_arrows", []):
+            t = resolve_pt(atom_pos, arr["tail"])
+            h = resolve_pt(atom_pos, arr["head"])
+            draw_curved_arrow(page, (ox + t[0], oy + t[1]), (ox + h[0], oy + h[1]),
+                              float(arr["angle"]), color=(0.0, 0.0, 1.0), lw=0.65)
+        for arr in struct_cfg.get("noesy_arrows", []):
+            t = resolve_pt(atom_pos, arr["tail"])
+            h = resolve_pt(atom_pos, arr["head"])
+            draw_curved_arrow(page, (ox + t[0], oy + t[1]), (ox + h[0], oy + h[1]),
+                              float(arr["angle"]), color=(1.0, 0.0, 1.0), lw=0.65,
+                              dashed=True, double_head=True)
+
+    cap_dx = float(struct_cfg.get("caption_offset_x", 0.0))
+    base_cap_dy = float(struct_cfg.get("caption_offset_y", max(float(a["y"]) for a in atoms) + 18.0))
+    if mode == "black_num_shifts" and struct_cfg.get("shift_annotations"):
+        max_sh_y = max(resolve_pt(atom_pos, sh)[1] for sh in struct_cfg["shift_annotations"])
+        cap_dy = max(base_cap_dy, max_sh_y + 18.0)
+    else:
+        cap_dy = base_cap_dy
+    w_lbl = FONT_ARIAL_BD.text_length(comp_label, fontsize=10.0)
+    tw_c = fitz.TextWriter(page.rect)
+    tw_c.append((ox + cap_dx - w_lbl / 2.0, oy + cap_dy), comp_label, font=FONT_ARIAL_BD, fontsize=10.0)
+    tw_c.write_text(page, color=(0, 0, 0))
+
+
+def draw_legend_vector(page, lx, ly, has_cosy, has_hmbc, noesy_label=None):
+    cur_y = ly
+    if has_cosy:
+        sh = page.new_shape()
+        sh.draw_line(fitz.Point(lx, cur_y), fitz.Point(lx + 18.0, cur_y))
+        sh.finish(color=(1.0, 0.0, 0.0), width=2.0, lineCap=1)
+        sh.commit()
+        tw = fitz.TextWriter(page.rect)
+        tw.append((lx + 26.0, cur_y + 3.5), "COSY", font=FONT_ARIAL, fontsize=10.0)
+        tw.write_text(page, color=(0, 0, 0))
+        cur_y += 19.0
+    if has_hmbc:
+        draw_curved_arrow(page, (lx, cur_y + 1.5), (lx + 18.0, cur_y + 1.5), -70.0, color=(0.0, 0.0, 1.0), lw=0.75)
+        tw = fitz.TextWriter(page.rect)
+        tw.append((lx + 26.0, cur_y + 3.5), "HMBC", font=FONT_ARIAL, fontsize=10.0)
+        tw.write_text(page, color=(0, 0, 0))
+        cur_y += 19.0
+    if noesy_label:
+        draw_curved_arrow(page, (lx, cur_y + 1.5), (lx + 18.0, cur_y + 1.5), -70.0,
+                          color=(1.0, 0.0, 1.0), lw=0.75, dashed=True, double_head=True)
+        tw = fitz.TextWriter(page.rect)
+        tw.append((lx + 26.0, cur_y + 3.5), noesy_label, font=FONT_ARIAL, fontsize=10.0)
+        tw.write_text(page, color=(0, 0, 0))
+
+
+def draw_shift_legend_vector(page, lx, ly):
+    fs, sfs = 8.0, 5.6
+    # 13C shift (ppm) in black
+    tw1 = fitz.TextWriter(page.rect)
+    tw1.append((lx, ly - 2.6), "13", font=FONT_ARIAL, fontsize=sfs)
+    w13 = FONT_ARIAL.text_length("13", fontsize=sfs)
+    tw1.append((lx + w13, ly), "C shift (ppm)", font=FONT_ARIAL, fontsize=fs)
+    tw1.write_text(page, color=(0.0, 0.0, 0.0))
+    # 1H shift (ppm) in blue
+    tw2 = fitz.TextWriter(page.rect)
+    tw2.append((lx, ly + 15.0 - 2.6), "1", font=FONT_ARIAL, fontsize=sfs)
+    w1 = FONT_ARIAL.text_length("1", fontsize=sfs)
+    tw2.append((lx + w1, ly + 15.0), "H shift (ppm)", font=FONT_ARIAL, fontsize=fs)
+    tw2.write_text(page, color=(0.0, 0.0, 1.0))
+
+
+def auto_crop_png(src_path, dst_path, pad=24):
+    im = Image.open(src_path).convert("RGB")
+    arr = np.asarray(im)
+    ys, xs = np.where(np.any(arr < 252, axis=2))
+    if len(ys) == 0:
+        im.save(dst_path, format="PNG", dpi=(600, 600))
+        return im.size
+    cropped = im.crop((max(0, int(xs.min()) - pad), max(0, int(ys.min()) - pad),
+                       min(im.width, int(xs.max()) + pad + 1), min(im.height, int(ys.max()) + pad + 1)))
+    cropped.save(dst_path, format="PNG", dpi=(600, 600))
+    return cropped.size
+
+
+def build_from_config(cfg, out_cdxml_path, out_fig_dir):
+    os.makedirs(os.path.dirname(os.path.abspath(out_cdxml_path)), exist_ok=True)
+    os.makedirs(out_fig_dir, exist_ok=True)
+
+    struct_cfg = cfg["structure"]
+    comp_label = cfg.get("structure_label", cfg["compound_name"])
+    has_cosy = any(b.get("cosy", False) for b in struct_cfg["bonds"])
+    has_hmbc = len(struct_cfg.get("hmbc_arrows", [])) > 0
+    noesy_label = struct_cfg.get("noesy_label") if len(struct_cfg.get("noesy_arrows", [])) > 0 else None
+    has_shifts = len(struct_cfg.get("shift_annotations", [])) > 0
+
+    xs = [float(a["x"]) for a in struct_cfg["atoms"]]
+    ys = [float(a["y"]) for a in struct_cfg["atoms"]]
+    mol_w = max(xs) - min(xs)
+    mol_h = max(ys) - min(ys)
+
+    col_gap = max(165.0, mol_w + 95.0)
+    row_gap = max(145.0, mol_h + 85.0)
+    p1 = (115.0, 95.0)
+    p2 = (115.0 + col_gap, 95.0)
+    p3 = (115.0, 95.0 + row_gap)
+    p4 = (115.0 + col_gap, 95.0 + row_gap)
+    leg_x = p4[0] + max(xs) + 32.0
+    leg_y = p4[1] - 8.0
+
+    # Row 3: Panel 5 (pure black numbered + 13C black / 1H blue shift annotations)
+    p5 = (120.0, 95.0 + 2.0 * row_gap + 16.0)
+    sleg_x = p5[0] + max(xs) + 48.0
+    sleg_y = p5[1] - 4.0
+
+    idg = IDGen(100)
+    zgen = IDGen(10)
+    body = [
+        build_fragment_xml(idg, zgen, struct_cfg, comp_label, p1[0], p1[1], "black_unnum"),
+        build_fragment_xml(idg, zgen, struct_cfg, comp_label, p2[0], p2[1], "black_num"),
+        build_fragment_xml(idg, zgen, struct_cfg, comp_label, p3[0], p3[1], "colored_num"),
+        build_fragment_xml(idg, zgen, struct_cfg, comp_label, p4[0], p4[1], "corr_2d"),
+        build_legend_xml(idg, zgen, leg_x, leg_y, has_cosy, has_hmbc, noesy_label),
+    ]
+    if has_shifts:
+        body.append(build_fragment_xml(idg, zgen, struct_cfg, comp_label, p5[0], p5[1], "black_num_shifts"))
+        body.append(build_shift_legend_xml(idg, zgen, sleg_x, sleg_y))
+
+    sheet_w = max(480.0, leg_x + 92.0)
+    sheet_h = max(340.0, (p5[1] if has_shifts else p4[1]) + max(ys) + 75.0)
+    cdxml_str = make_cdxml_header(os.path.basename(out_cdxml_path), f"20.00 20.00 {sheet_w-20:.2f} {sheet_h-20:.2f}") + "\n" + "\n".join(body) + "\n</page></CDXML>\n"
+    with open(out_cdxml_path, "w", encoding="utf-8") as f:
+        f.write(cdxml_str)
+    ET.parse(out_cdxml_path)
+
+    # Render full multi-panel preview (5 panels when shift_annotations provided)
+    doc_all = fitz.open()
+    pg_all = doc_all.new_page(width=sheet_w, height=sheet_h)
+    draw_structure_vector(pg_all, struct_cfg, comp_label, p1[0], p1[1], "black_unnum")
+    draw_structure_vector(pg_all, struct_cfg, comp_label, p2[0], p2[1], "black_num")
+    draw_structure_vector(pg_all, struct_cfg, comp_label, p3[0], p3[1], "colored_num")
+    draw_structure_vector(pg_all, struct_cfg, comp_label, p4[0], p4[1], "corr_2d")
+    draw_legend_vector(pg_all, leg_x, leg_y, has_cosy, has_hmbc, noesy_label)
+    if has_shifts:
+        draw_structure_vector(pg_all, struct_cfg, comp_label, p5[0], p5[1], "black_num_shifts")
+        draw_shift_legend_vector(pg_all, sleg_x, sleg_y)
+    prev_name = "preview_cdxml_5panel.png" if has_shifts else "preview_cdxml_4panel.png"
+    prev_p = os.path.join(out_fig_dir, prev_name)
+    pg_all.get_pixmap(dpi=300, alpha=False).save(prev_p)
+    doc_all.close()
+
+    # Render standalone 600-dpi colored numbered structure (Panel 3 -> Word)
+    cw = max(140.0, mol_w + 80.0)
+    ch = max(130.0, mol_h + 85.0)
+    cx0, cy0 = cw / 2.0 - (min(xs) + max(xs)) / 2.0, ch / 2.0 - (min(ys) + max(ys)) / 2.0 - 8.0
+    doc_r = fitz.open()
+    pg_r = doc_r.new_page(width=cw, height=ch)
+    draw_structure_vector(pg_r, struct_cfg, comp_label, cx0, cy0, "colored_num")
+    raw_r = os.path.join(out_fig_dir, "_raw_numbered_colored.png")
+    pg_r.get_pixmap(dpi=600, alpha=False).save(raw_r)
+    doc_r.close()
+    fig_num_p = os.path.join(out_fig_dir, "fig_numbered_colored.png")
+    sz1 = auto_crop_png(raw_r, fig_num_p)
+    os.remove(raw_r)
+
+    # Render standalone 600-dpi 2D correlation diagram + legend (Panel 4 -> Word)
+    cw2 = max(230.0, mol_w + 175.0)
+    ch2 = max(145.0, mol_h + 95.0)
+    ox2 = 45.0 - min(xs)
+    oy2 = ch2 / 2.0 - (min(ys) + max(ys)) / 2.0 - 6.0
+    doc_c = fitz.open()
+    pg_c = doc_c.new_page(width=cw2, height=ch2)
+    draw_structure_vector(pg_c, struct_cfg, comp_label, ox2, oy2, "corr_2d")
+    draw_legend_vector(pg_c, ox2 + max(xs) + 32.0, oy2 - 8.0, has_cosy, has_hmbc, noesy_label)
+    raw_c = os.path.join(out_fig_dir, "_raw_2d_corr.png")
+    pg_c.get_pixmap(dpi=600, alpha=False).save(raw_c)
+    doc_c.close()
+    fig_2d_p = os.path.join(out_fig_dir, "fig_2d_corr.png")
+    sz2 = auto_crop_png(raw_c, fig_2d_p)
+    os.remove(raw_c)
+
+    print(f"Wrote CDXML ({'5-panel' if has_shifts else '4-panel'}): {out_cdxml_path}")
+    print(f"Wrote 600dpi figures: fig_numbered_colored={sz1}, fig_2d_corr={sz2}, preview={prev_p}")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", required=True, help="Path to compound job.json")
+    ap.add_argument("--out-cdxml", required=True, help="Output consolidated .cdxml path")
+    ap.add_argument("--out-fig-dir", required=True, help="Directory for 600-dpi structure PNGs and multi-panel preview")
+    args = ap.parse_args()
+    cfg = json.load(open(args.config, encoding="utf-8"))
+    build_from_config(cfg, args.out_cdxml, args.out_fig_dir)
+
+
+if __name__ == "__main__":
+    main()
