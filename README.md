@@ -243,7 +243,7 @@ If `nmr-si-publisher` saves you time in preparing Supporting Information for a p
   author       = {CodeWong},
   title        = {{nmr-si-publisher}: Publication-Grade Headless NMR Supporting Information and Structure-Assignment Agent Skill},
   year         = {2026},
-  version      = {1.1.0},
+  version      = {1.2.0},
   license      = {MIT},
   url          = {https://github.com/CodeNewbie88/nmr-si-publisher}
 }
