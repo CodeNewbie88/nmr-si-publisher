@@ -127,7 +127,7 @@ pip install -r requirements.txt
    - 已做初步氘代溶剂定标（内置 `DMSO-d6`、`CDCl3`、`CD3OD`、`Acetone-d6`、`Pyridine-d5`、`CD3CN`、`D2O`、`C6D6` 8 种常见溶剂标准峰库）、初步 1H/13C 标峰与 1H 积分。
 3. **标有化学位移的 ChemDraw 结构图（强烈推荐 `.cdx` 格式）**
    - 画出确认后的结构式，并在各原子旁标上与 `.mnova` 峰位一致的 `13C` 和 `1H` 位移值，供阶段 2 自动交叉核验。
-   - **为何优先 `.cdx`？** MestReNova 12 无界面脚本原生支持直接导入二进制 `.cdx`（不支持直接导入 `.cdxml`），脚本会自动剥离原 `.cdx` 中的文字标注再将干净结构嵌入 `.mnova`。
+   - **为何优先 `.cdx`？** MestReNova 12 无界面脚本原生支持直接导入二进制 `.cdx`（也已支持标准 MDL V2000 `.mol` 自动降级导入，不支持直接导入 `.cdxml`），脚本会自动剥离原 `.cdx` 中的文字标注再将干净矢量结构嵌入 `.mnova`。
    - 如果你是初学者、还不熟悉如何做初步定标或标注，可直接参考内置指南：[`skills/nmr-si-publisher/references/user_prep_guide.md`](./skills/nmr-si-publisher/references/user_prep_guide.md)。
 
 ---
@@ -165,21 +165,28 @@ pip install -r requirements.txt
 └── 单张高清谱图/                  # 逐张自动裁边 600 dpi 高清 PNG（Figure_S1..Sn）
 ```
 
-### 公开脱敏参考样例（苯佐卡因 `benzocaine`，C₉H₁₁NO₂，DMSO-*d*₆）
+### 公开开源实测参考样例（布洛芬 `ibuprofen`，C₁₃H₁₈O₂，600 MHz / 150 MHz，CDCl₃）
 
-本仓库所有示范文件均基于公开经典小分子 **苯佐卡因（CAS 94-09-7）** 由本套脚本现场生成，不含任何未发表实验室数据（详见 [`examples/benzocaine_demo/`](./skills/nmr-si-publisher/examples/benzocaine_demo/README.md)）：
+本仓库全部示范文件均基于 **MIT 开源协议实测 600 MHz 布洛芬（CAS 15687-27-1）Bruker 原始核磁数据**（数据来源：[`cheminfo/bruker-data-test`](https://github.com/cheminfo/bruker-data-test/tree/main/data/zipped/ibuprofen)，为保持仓库轻量，原始二进制 Bruker 数据仅附开源下载链接），由本套脚本无界面全流程现场生成，不含任何未发表实验室数据（完整文件见 [`examples/ibuprofen_demo/`](./skills/nmr-si-publisher/examples/ibuprofen_demo/README.md)）：
 
-#### 1. 单文件 5 面板 ACS Document 1996 标准 `.cdxml` 预览
-*（上左：纯黑无编号；上右：纯黑带碳号；中左：多杂原子彩粗带碳号，红粗 O 与蓝粗 H₂N；中右：2D COSY/HMBC 关键相关图与无警告图例——第 1–4 面板严格维持 `14.40 pt`；下左：独立放大 `1.50×`（`21.60 pt`）的带碳号黑碳蓝氢位移标注结构及配色图例）*
+#### 1. 发表级 5 页 100% 全矢量 SI 谱图成品（`Figure S1–S5`）
+*（无界面 `MestReNova -nogui` 静默输出：ACS 100% 缩放字号校准、1H 积分横线稳居基线正下方、清晰 `CDCl3` 溶剂标注、相敏 Edited HSQC 红正 `CH`/`CH3` 与蓝负 `CH2` 双色分辨、方案 A 二维外部投影零截顶——点击直接查看 5 页全矢量成品 PDF：[`ibuprofen-SI谱图样稿.pdf`](./skills/nmr-si-publisher/examples/ibuprofen_demo/ibuprofen-SI谱图样稿.pdf)）*
 
 <div align="center">
-  <img src="./assets/output_cdxml_5panel.png" alt="5面板ACS 1996标准ChemDraw结构式总览（苯佐卡因公开样例）" width="88%"/>
+  <img src="./assets/output_si_spectra_showcase.png" alt="发表级5页全矢量SI核磁谱图成品展示（布洛芬 600 MHz CDCl3）" width="100%"/>
 </div>
 
-#### 2. 学术三线表信号归属 Word 成品预览（Table 1 新化合物 & Table 2 已知化合物对比）
+#### 2. 单文件 5 面板 ACS Document 1996 标准 `.cdxml` 预览
+*（上左：纯黑无编号；上右：纯黑带碳号 `1–13`；中左：杂原子红粗带碳号；中右：2D COSY/HMBC 关键相关图与无警告图例——第 1–4 面板严格维持 `14.40 pt`；下左：独立放大 `1.50×`（`21.60 pt`）的带碳号黑碳蓝氢位移标注结构及配色图例）*
 
 <div align="center">
-  <img src="./assets/output_tables_showcase.png" alt="学术三线表信号归属Word成品展示（Table 1 与 Table 2）" width="100%"/>
+  <img src="./assets/output_cdxml_5panel.png" alt="5面板ACS 1996标准ChemDraw结构式总览（布洛芬公开样例）" width="88%"/>
+</div>
+
+#### 3. 学术三线表信号归属 Word 成品预览（Table 1 新化合物 & Table 2 已知化合物对比）
+
+<div align="center">
+  <img src="./assets/output_tables_showcase.png" alt="学术三线表信号归属Word成品展示（布洛芬 Table 1 与 Table 2）" width="100%"/>
 </div>
 
 ---
@@ -200,7 +207,7 @@ nmr-si-publisher/
         ├── references/                    # SI排版规范、CDXML/Word规范、Mnova避坑手册、新手准备指南
         ├── resources/                     # 任务配置 Schema 与 8 种常见氘代溶剂峰标准库
         ├── scripts/                       # 模块化 Python 与 MestReNova 无界面脚本套件
-        └── examples/benzocaine_demo/      # 公开脱敏自测参考样例
+        └── examples/ibuprofen_demo/       # 公开开源 600 MHz 布洛芬自测与 5 页全矢量 SI PDF 参考样例
 ```
 
 ---

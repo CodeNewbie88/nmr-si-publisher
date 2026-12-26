@@ -127,7 +127,7 @@ Before triggering the workflow, place all three required input materials in **on
    - Preliminarily referenced to the deuterated solvent (`DMSO-d6`, `CDCl3`, `CD3OD`, `Acetone-d6`, `Pyridine-d5`, `CD3CN`, `D2O`, `C6D6`), with preliminary 1H/13C peak picking and 1H integration.
 3. **Shift-Annotated ChemDraw Structure (`<Name>.cdx` strongly preferred)**
    - Confirmed structure with `13C` and `1H` chemical shifts annotated next to the corresponding atoms matching the `.mnova` peaks.
-   - **Why `.cdx`?** MestReNova 12 headless scripting natively imports binary `.cdx` (not `.cdxml`) for clean structure embedding inside `.mnova`.
+   - **Why `.cdx`?** MestReNova 12 headless scripting natively imports binary `.cdx` (or standard MDL V2000 `.mol` as an automatic fallback in `finalize_nmr.qs`, whereas `.cdxml` is skipped by Mnova 12) for clean vector structure embedding inside `.mnova`.
    - Not sure how to prepare preliminary files? See the built-in beginner guide: [`skills/nmr-si-publisher/references/user_prep_guide.md`](./skills/nmr-si-publisher/references/user_prep_guide.md).
 
 ---
@@ -165,21 +165,28 @@ All generated deliverables are placed inside a **single self-contained folder** 
 └── 单张高清谱图/                  # Individually trimmed 600-dpi PNGs (Figure_S1..Sn)
 ```
 
-### Public Desensitized Demo (`Benzocaine`, C₉H₁₁NO₂ in DMSO-*d*₆)
+### Public Open-Access Demo (`Ibuprofen`, C₁₃H₁₈O₂, 600 MHz / 150 MHz in CDCl₃)
 
-All repository examples and showcases use publicly available **benzocaine** (`CAS 94-09-7`) generated directly by the bundled scripts ([`examples/benzocaine_demo/`](./skills/nmr-si-publisher/examples/benzocaine_demo/README.md)):
+All repository examples and showcases are generated end-to-end by `nmr-si-publisher` from real, open-licensed **600 MHz Bruker raw NMR data of ibuprofen (`CAS 15687-27-1`)** sourced from [`cheminfo/bruker-data-test`](https://github.com/cheminfo/bruker-data-test/tree/main/data/zipped/ibuprofen) (**MIT License** — raw Bruker archives are linked rather than committed to keep this repository lightweight). Explore all deliverables in [`examples/ibuprofen_demo/`](./skills/nmr-si-publisher/examples/ibuprofen_demo/README.md):
 
-#### 1. Consolidated 5-Panel ACS 1996 ChemDraw Output (`.cdxml`)
-*(Top-left: black unnumbered; Top-right: black numbered; Mid-left: heteroatom colored-bold numbered; Mid-right: 2D COSY/HMBC diagram + warning-free legend — Panels 1–4 strictly `14.40 pt`; Bottom-left: independently scaled `1.50×` (`21.60 pt`) numbered structure with black 13C / blue 1H shifts + color key)*
+#### 1. Publication-Grade 5-Page 100% Vector SI Spectra Output (`Figure S1–S5`)
+*(Generated silently via headless `MestReNova -nogui`: calibrated ACS font sizes, 1H integral brackets strictly below baseline, clean `CDCl3` labels, phase-sensitive Edited HSQC with red `CH`/`CH3` & blue `CH2`, and sharp unclipped Plan A 2D external traces — inspect the full vector PDF directly: [`ibuprofen-SI谱图样稿.pdf`](./skills/nmr-si-publisher/examples/ibuprofen_demo/ibuprofen-SI谱图样稿.pdf))*
 
 <div align="center">
-  <img src="./assets/output_cdxml_5panel.png" alt="5-Panel ACS 1996 ChemDraw Output Showcase (Benzocaine)" width="88%"/>
+  <img src="./assets/output_si_spectra_showcase.png" alt="5-Page Vector SI NMR Spectra Showcase (Ibuprofen 600 MHz CDCl3)" width="100%"/>
 </div>
 
-#### 2. Academic Three-Line Signal-Assignment Word Tables (Table 1 & Optional Table 2)
+#### 2. Consolidated 5-Panel ACS 1996 ChemDraw Output (`.cdxml`)
+*(Top-left: black unnumbered; Top-right: black numbered `1–13`; Mid-left: heteroatom colored-bold numbered; Mid-right: 2D COSY/HMBC diagram + warning-free legend — Panels 1–4 strictly `14.40 pt`; Bottom-left: independently scaled `1.50×` (`21.60 pt`) numbered structure with black 13C / blue 1H shifts + color key)*
 
 <div align="center">
-  <img src="./assets/output_tables_showcase.png" alt="Academic Three-Line Assignment Word Table Showcase (Table 1 and Table 2)" width="100%"/>
+  <img src="./assets/output_cdxml_5panel.png" alt="5-Panel ACS 1996 ChemDraw Output Showcase (Ibuprofen)" width="88%"/>
+</div>
+
+#### 3. Academic Three-Line Signal-Assignment Word Tables (Table 1 & Optional Table 2)
+
+<div align="center">
+  <img src="./assets/output_tables_showcase.png" alt="Academic Three-Line Assignment Word Table Showcase (Ibuprofen Table 1 and Table 2)" width="100%"/>
 </div>
 
 ---
@@ -200,7 +207,7 @@ nmr-si-publisher/
         ├── references/                    # Style specs, CDXML/Word rules, Mnova pitfalls, prep guide
         ├── resources/                     # Job JSON schema & 8-solvent chemical shift database
         ├── scripts/                       # Modular Python & MestReNova QtScript (-nogui) toolchain
-        └── examples/benzocaine_demo/      # Verified public self-test benchmark
+        └── examples/ibuprofen_demo/       # Verified public 600 MHz MIT self-test & SI PDF benchmark
 ```
 
 ---

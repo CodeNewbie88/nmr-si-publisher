@@ -123,10 +123,12 @@ def main():
         # Read-only protection: always copy original .mnova to work_dir/work_copy.mnova
         shutil.copy2(cfg["paths"]["mnova_input"], os.path.join(work_dir, "work_copy.mnova"))
 
-        # If work_dir differs from scratch, also stage structure_clean.cdx if already generated
-        src_clean_cdx = os.path.join(scratch, "structure_clean.cdx")
-        if work_dir != scratch and os.path.isfile(src_clean_cdx):
-            shutil.copy2(src_clean_cdx, os.path.join(work_dir, "structure_clean.cdx"))
+        # If work_dir differs from scratch, also stage structure_clean.cdx / structure_clean.mol if already generated
+        if work_dir != scratch:
+            for sfn in ("structure_clean.cdx", "structure_clean.mol"):
+                src_s = os.path.join(scratch, sfn)
+                if os.path.isfile(src_s):
+                    shutil.copy2(src_s, os.path.join(work_dir, sfn))
 
         # Build ASCII-safe copy of job.json (ensure_ascii=True escapes any non-ASCII strings cleanly)
         staged_cfg = copy.deepcopy(cfg)

@@ -163,4 +163,4 @@ Only after ALL Stage 5 checks pass, report completion and provide clickable link
 ## Reference Style & Desensitized Example
 
 - Full parameter specifications: [references/nmr_style_spec.md](./references/nmr_style_spec.md), [references/cdxml_and_word_spec.md](./references/cdxml_and_word_spec.md), [references/mnova_headless_pitfalls.md](./references/mnova_headless_pitfalls.md).
-- Desensitized public benchmark (Benzocaine, `C9H11NO2`, DMSO-*d*6): [examples/benzocaine_demo/README.md](./examples/benzocaine_demo/README.md) with runnable JSON config, `.cdxml`, Table 1 `.docx`, optional Table 2 `.docx`, and visual reference PNGs.
+- Desensitized public benchmark (Ibuprofen, `C13H18O2`, 600 MHz / 150 MHz in CDCl3; raw Bruker data from `cheminfo/bruker-data-test`, MIT License): [examples/ibuprofen_demo/README.md](./examples/ibuprofen_demo/README.md) with runnable JSON config, 5-page 100% vector SI PDF (`ibuprofen-SI谱图样稿.pdf`), 5-panel `.cdxml`, Table 1 & Table 2 `.docx`, and visual reference PNGs.

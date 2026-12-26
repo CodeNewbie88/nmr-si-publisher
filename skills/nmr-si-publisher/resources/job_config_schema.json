@@ -4,8 +4,8 @@
   "type": "object",
   "required": ["compound_name", "solvent", "h1_mhz", "c13_mhz"],
   "properties": {
-    "compound_name": { "type": "string", "description": "Basename of the compound/mnova file (e.g. '1', 'benzocaine')" },
-    "compound_display_name": { "type": "string", "description": "Optional full chemical name for caption, e.g. 'benzocaine (1)'" },
+    "compound_name": { "type": "string", "description": "Basename of the compound/mnova file (e.g. '1', 'ibuprofen')" },
+    "compound_display_name": { "type": "string", "description": "Optional full chemical name for caption, e.g. 'ibuprofen (1)'" },
     "solvent": { "type": "string", "description": "Canonical solvent key from solvent_shifts.json (e.g. 'DMSO-d6', 'CDCl3', 'CD3OD')" },
     "h1_mhz": { "type": "integer", "default": 600 },
     "c13_mhz": { "type": "integer", "default": 150 },

@@ -25,6 +25,8 @@ function finalizeNMRFromConfig() {
         var outStructMnova = scratch + "/final_with_struct.mnova";
         var outVecPdf = scratch + "/final_with_struct_vector.pdf";
         var cleanCdx = scratch + "/structure_clean.cdx";
+        var cleanMol = scratch + "/structure_clean.mol";
+        var structImportPath = (new File(cleanCdx).exists) ? cleanCdx : ((new File(cleanMol).exists) ? cleanMol : "");
         var nmr = cfg.nmr_processing || {};
         var compLabel = cfg.compound_name || "1";
 
@@ -67,7 +69,11 @@ function finalizeNMRFromConfig() {
                 defDy = 46 + extraY;
             }
             var pl = placements[p] || { dx: defDx, dy: defDy };
-            serialization.importFile(cleanCdx, "", doc);
+            if (!structImportPath) {
+                log("WARN: Neither structure_clean.cdx nor structure_clean.mol found in scratch; skipping structure embed on page " + (p + 1));
+                continue;
+            }
+            serialization.importFile(structImportPath, "", doc);
             var molItem = pg.item(pg.itemCount() - 1);
             var mol = new Molecule(molItem);
             if (mol && mol.isValid()) {
