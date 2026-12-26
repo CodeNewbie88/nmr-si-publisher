@@ -48,7 +48,7 @@ Formatting NMR Supporting Information for *Journal of Natural Products*, *Organi
 | **Spectroscopic Artifact Filtering** | Cross-checks shift, integral, and carbon parity and filters `1JCH` breakthrough satellite doublets and HSQC F1 folding artifacts before compiling HMBC correlations. |
 | **Single 5-Panel ACS 1996 `.cdxml`** | Outputs all 5 panels in one file: Panels 1–3 at `14.40 pt` (black unnumbered, black numbered, heteroatom colored-bold), Panel 4 2D correlation diagram (automated collision pre-check + optional `panel4_scale`), and Panel 5 enlarged `1.50×` (`21.60 pt`) with black 13C / blue 1H shifts. |
 | **Academic Three-Line Word Tables** | Generates XML-audited `.docx` files (`Times New Roman` + `SimSun`, zero soft breaks, zero outline levels, zero hidden pagination squares) for **Table 1** (new compound, 4–6 columns) and optional **Table 2** (known-compound comparison, including cross-solvent / cross-MHz support). |
-| **Programmatic + Visual Dual QA Gate** | Audits PDF font sizes, 600-dpi 2D clipping anomalies, Panel 4 arrow clearances (`panel4_clearance_audit.json`), Word XML rules, and original-file SHA-256 integrity, plus mandatory high-res visual checks of 250-dpi trace strips and standalone 600-dpi `fig_2d_corr.png`. |
+| **Programmatic + Visual Dual QA Gate** | Audits PDF font sizes, 1D solvent-label vector clearance (`≥ 2.5 pt`) & axis edge ticks, 600-dpi 2D clipping anomalies, Panel 4 arrow clearances (`panel4_clearance_audit.json`), Word XML rules, and original-file SHA-256 integrity, plus mandatory high-res visual checks of 300-dpi 1D solvent close-ups, 250-dpi trace strips, and standalone 600-dpi `fig_2d_corr.png`. |
 
 ### 1.2 Six-Stage Gated Workflow
 
@@ -282,7 +282,7 @@ If `nmr-si-publisher` saves you time in preparing Supporting Information for a p
   author       = {CodeWong},
   title        = {{nmr-si-publisher}: Publication-Grade Headless NMR Supporting Information and Structure-Assignment Agent Skill},
   year         = {2026},
-  version      = {1.3.0},
+  version      = {1.3.1},
   license      = {MIT},
   url          = {https://github.com/CodeNewbie88/nmr-si-publisher}
 }

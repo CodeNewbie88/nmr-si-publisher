@@ -67,6 +67,22 @@
                 "type": "array",
                 "items": { "type": "number" },
                 "description": "Per-2D Plan B 13C scaling peak(s) (e.g. aliphatic carbons for HSQC, weak quaternary carbons for HMBC)"
+              },
+              "solvent_label_xy": {
+                "type": "array",
+                "items": { "type": "number" },
+                "description": "Anchor [ppm, y_intensity] for 1D solvent text annotation."
+              },
+              "solvent_label_align": {
+                "type": "string",
+                "enum": ["auto", "left", "center", "right"],
+                "default": "auto",
+                "description": "Horizontal anchor edge of the 1D solvent label relative to solvent_label_xy[0]. 'auto' anchors right-edge when placed left of solvent peak (ppm > solvent_ppm), left-edge when right of solvent peak (ppm < solvent_ppm), and center when directly above solvent peak."
+              },
+              "solvent_label_gap_mm": {
+                "type": "number",
+                "default": 3.0,
+                "description": "Minimum physical horizontal clearance (mm on Mnova canvas) pushed away from solvent_label_xy anchor when using edge-anchored placement ('left' or 'right')."
               }
             }
           }

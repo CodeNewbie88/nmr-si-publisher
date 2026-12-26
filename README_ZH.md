@@ -50,7 +50,7 @@
 | **波谱一致性核查与伪峰过滤** | 自动核验化学位移、积分比例与碳数一致性，剔除 HMBC 强单峰 `1JCH` 残余卫星双峰与 HSQC F1 折叠伪峰。 |
 | **单文件 5 面板 ACS 1996 `.cdxml`** | 单文件汇总 5 个规范版本：前 3 面板维持 `14.40 pt`（黑无号、黑带号、杂原子彩粗带号）；第 4 面板 2D 相关图内置几何防碰撞预检（`panel4_clearance_audit.json`）与可选 `panel4_scale`；第 5 面板独立放大 `1.50×`（`21.60 pt`）清晰标注黑碳蓝氢位移。 |
 | **合规学术三线表 Word 输出** | 输出 XML 质检通过的 `.docx`（`Times New Roman` ＋ 宋体、零软回车、零大纲、零分页黑方块），默认支持 **Table 1（新化合物，自动 4/5/6 列）**，可选 **Table 2（已知化合物文献对比表，支持跨溶剂与跨场强标注）**。 |
-| **程序化 ＋ 近景视觉双重 QA 门禁** | 自动校验 PDF 实际字号、600 dpi 2D 截顶异常、第 4 面板箭头碰撞、Word XML 合规性与原文件 SHA-256 完整性，并强制高清目检 250 dpi 投影条带与独立 600 dpi `fig_2d_corr.png`。 |
+| **程序化 ＋ 近景视觉双重 QA 门禁** | 自动校验 PDF 实际字号、1D 溶剂标注矢量净空（`≥ 2.5 pt`）与轴端刻度防裁切、600 dpi 2D 截顶异常、第 4 面板箭头碰撞、Word XML 合规性与原文件 SHA-256 完整性，并强制高清目检 300 dpi 1D 溶剂特写、250 dpi 投影条带与独立 600 dpi `fig_2d_corr.png`。 |
 
 ### 1.2 六阶段门禁工作流
 
@@ -284,7 +284,7 @@ nmr-si-publisher/
   author       = {CodeWong},
   title        = {{nmr-si-publisher}: Publication-Grade Headless NMR Supporting Information and Structure-Assignment Agent Skill},
   year         = {2026},
-  version      = {1.3.0},
+  version      = {1.3.1},
   license      = {MIT},
   url          = {https://github.com/CodeNewbie88/nmr-si-publisher}
 }

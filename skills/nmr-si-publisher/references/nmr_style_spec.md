@@ -31,7 +31,8 @@ MestReNova 1D/2D canvas coordinates scale onto A4 portrait PDF (`595.28 × 841.8
 Crop each spectrum tightly to regions containing genuine compound signals (avoid empty baseline deserts, while keeping key diagnostic OH/NH/CHO/carbonyl regions):
 
 1. **1H NMR**:
-   - Horizontal zoom: `[min_signal - 0.8 (floor -0.2), max_signal + 0.6]` ppm (include downfield exchangeable OH/NH peaks if present and structure-relevant; e.g., `-0.2` to `10.4` ppm when OH is at `9.72`, or `-0.2` to `8.5` ppm for typical aromatics without downfield OH).
+   - Horizontal zoom: `[min_signal - 0.8 (floor -0.2), max_signal + 0.6]` ppm (include downfield exchangeable OH/NH peaks if present and structure-relevant; e.g., `-0.2` to `10.4` ppm when OH is at `9.72`, or `-0.2` to `8.5` ppm for typical aromatics without downfield OH). **Axis edge tick anti-clipping rule**: extend both upfield and downfield `zoom_x` limits at least `0.2 ppm` beyond the outermost major tick (e.g., use `[-0.2, 9.2]` rather than `[-0.2, 9.0]`) so the leading/trailing digit of the outermost tick label is never truncated by the spectrum clip frame.
+   - Solvent label placement: use `solvent_label_align: "auto"` (default) with `solvent_label_gap_mm: 3.0–3.5`. When centered directly above the solvent peak (`|x - solvent_ppm| <= 0.12`), maintain vertical clearance above the apex; when shifted left or right to avoid adjacent compound peaks (e.g., aromatic peaks near `CDCl3` `7.26 ppm` or singlets near `DMSO-d6` `2.50 ppm`), edge-anchoring automatically grows text away from the peak, maintaining `≥ 2.5 pt` PDF vector clearance (`4–12 pt` visually comfortable whitespace).
    - Peaks: `peaks.decimals = 2`, `peaks.position = "Top"`, `peaks.pointer = "Line"`, `peaks.showtick = true`, `peaks.linewidth = 1.2`. Annotate ONLY verified compound peaks (exclude solvent, water, TMS, grease).
    - Integrals: `integrals.show = true`, `integrals.curve.show = false`, `integrals.label.show = true`, `integrals.label.position = "Segment"`, `integrals.label.decimals = 2`, calibrated against a clean resolved methyl/methine peak.
    - **Vertical anti-overlap & bracket-below-baseline standard**:
@@ -41,7 +42,8 @@ Crop each spectrum tightly to regions containing genuine compound signals (avoid
      - Verify visually via zoomed crop: integral segment brackets `|---|` MUST sit strictly **below** the baseline (`y = 0`), and digits MUST sit cleanly **above** the x-axis line.
 
 2. **13C NMR (and optional DEPT-135)**:
-   - Horizontal zoom: `[min_C - 10 (floor -2), max_C + 15]` ppm (e.g., `-2` to `182` ppm for lactones/esters, `-2` to `220` ppm for ketones/aldehydes).
+   - Horizontal zoom: `[min_C - 10 (floor -2), max_C + 15]` ppm (e.g., `-2` to `182` ppm for lactones/esters, `-2` to `220` ppm for ketones/aldehydes). **Axis edge tick anti-clipping rule**: extend both ends of `zoom_x` at least `5 ppm` beyond the outermost major tick (e.g., `[-5.0, 205.0]` rather than `[-5.0, 200.0]`) so multi-digit labels like `200` are never clipped to `00`.
+   - Solvent label placement: when placing a 13C solvent label to the **left** (higher ppm) of a tall/clipped solvent multiplet (such as `DMSO-d6` at `39.52 ppm` or `CDCl3` at `77.16 ppm`), use right-edge anchoring (`solvent_label_align: "right"` or `"auto"`, `solvent_label_gap_mm: 3.0–3.5`) so the label grows leftward away from the solvent bar regardless of solvent name width or `zoom_x` span, guaranteeing `≥ 2.5 pt` vector clearance (recommended `4–12 pt` clean whitespace between the trailing subscript and the solvent bar).
    - Peaks: `peaks.decimals = 1`, `peaks.position = "Top"`, `peaks.pointer = "Line"`, `peaks.showtick = true`. Annotate ONLY verified compound carbons (exclude deuterated solvent multiplet).
    - Vertical headroom: `axes.margin.mm = 3.0`, expand `toY ≈ 1.25 × max(compound_or_solvent_apex)` AFTER binding 2D external 13C traces so the tall solvent peak stays cleanly below top carbon shift labels.
 

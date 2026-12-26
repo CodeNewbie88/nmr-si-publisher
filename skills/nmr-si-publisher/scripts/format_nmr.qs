@@ -142,6 +142,65 @@ function formatNMRFromConfig() {
             return spc.unitsToUnits("pt", "ppm", bestIdx, 1);
         }
 
+        function defaultSolventPpm(solvKey, is13C) {
+            var k = String(solvKey || "").toLowerCase();
+            var tbl1H  = { "dmso-d6": 2.50, "cdcl3": 7.26, "cd3od": 3.31, "acetone-d6": 2.05, "pyridine-d5": 8.74, "cd3cn": 1.94, "d2o": 4.79, "c6d6": 7.16 };
+            var tbl13C = { "dmso-d6": 39.52, "cdcl3": 77.16, "cd3od": 49.00, "acetone-d6": 29.84, "pyridine-d5": 150.35, "cd3cn": 1.32, "c6d6": 128.06 };
+            var tbl = is13C ? tbl13C : tbl1H;
+            return (tbl[k] !== undefined) ? tbl[k] : null;
+        }
+
+        function placeSolventLabel(doc, pg, spc, cfgPage, solvHtml, is13C) {
+            if (!cfgPage.solvent_label_xy) return;
+            doc.setCurPage(pg);
+            var lx = Number(cfgPage.solvent_label_xy[0]);
+            var ly = Number(cfgPage.solvent_label_xy[1]);
+            var pt = spc.scaleToPage({ x: lx, y: ly });
+            var txt = new Text(draw.text(
+                "<span style=\"font-family:'Times New Roman'; font-size:13pt; color:#000000;\">" + solvHtml + "</span>",
+                true
+            ));
+
+            var align = cfgPage.solvent_label_align || "auto";
+            var gapMm = (cfgPage.solvent_label_gap_mm !== undefined) ? Number(cfgPage.solvent_label_gap_mm) : 3.0;
+
+            if (align === "auto") {
+                var solvPpm = (cfgPage.reference && cfgPage.reference.new_ppm !== undefined)
+                    ? Number(cfgPage.reference.new_ppm)
+                    : defaultSolventPpm(cfg.solvent, is13C);
+                var tol = is13C ? 1.5 : 0.12;
+                if (solvPpm !== null && Math.abs(lx - solvPpm) <= tol) {
+                    align = "center";
+                } else if (solvPpm !== null && lx > solvPpm) {
+                    // Placed to the LEFT (higher ppm) of solvent peak -> anchor RIGHT edge so text grows leftward away from peak
+                    align = "right";
+                } else if (solvPpm !== null && lx < solvPpm) {
+                    // Placed to the RIGHT (lower ppm) of solvent peak -> anchor LEFT edge so text grows rightward away from peak
+                    align = "left";
+                } else {
+                    align = is13C ? "right" : "center";
+                }
+            }
+
+            var dx = 0, dy = 0;
+            if (align === "right") {
+                dx = (pt.x - gapMm) - (txt.left + txt.width);
+                dy = pt.y - txt.top - txt.height / 2.0;
+            } else if (align === "left") {
+                dx = (pt.x + gapMm) - txt.left;
+                dy = pt.y - txt.top - txt.height / 2.0;
+            } else {
+                dx = pt.x - txt.left - txt.width / 2.0;
+                dy = (pt.y - (is13C ? 1.5 : 1.0)) - (txt.top + txt.height);
+            }
+
+            txt.translate(dx, dy);
+            txt.update();
+            log("Placed " + (is13C ? "13C" : "1H") + " solvent label (" + align + ", gap=" + gapMm + "mm) at ppm=" + lx + " -> rect=["
+                + txt.left.toFixed(1) + "," + txt.top.toFixed(1) + ","
+                + (txt.left + txt.width).toFixed(1) + "," + (txt.top + txt.height).toFixed(1) + "]");
+        }
+
         serialization.open(workMnova);
         var doc = Application.mainWindow.activeDocument;
         if (!doc || !doc.isValid()) throw "Failed to open work_copy.mnova";
@@ -352,11 +411,7 @@ function formatNMRFromConfig() {
             s1H.update();
 
             if (c1H.solvent_label_xy) {
-                doc.setCurPage(p1H);
-                var pt = s1H.scaleToPage({x: c1H.solvent_label_xy[0], y: c1H.solvent_label_xy[1]});
-                var txt = new Text(draw.text("<span style=\"font-family:'Times New Roman'; font-size:13pt; color:#000000;\">" + solvHtml + "</span>", true));
-                txt.translate(pt.x - txt.left - txt.width / 2.0, pt.y - txt.top - txt.height);
-                txt.update();
+                placeSolventLabel(doc, p1H, s1H, c1H, solvHtml, false);
             }
             p1H.title = c1H.title || ("1H NMR (" + cfg.h1_mhz + " MHz, " + cfg.solvent + ")");
             p1H.update();
@@ -394,11 +449,7 @@ function formatNMRFromConfig() {
             s13C.update();
 
             if (c13C.solvent_label_xy) {
-                doc.setCurPage(p13C);
-                var ptC = s13C.scaleToPage({x: c13C.solvent_label_xy[0], y: c13C.solvent_label_xy[1]});
-                var txtC = new Text(draw.text("<span style=\"font-family:'Times New Roman'; font-size:13pt; color:#000000;\">" + solvHtml + "</span>", true));
-                txtC.translate(ptC.x - txtC.left, ptC.y - txtC.top - txtC.height / 2.0);
-                txtC.update();
+                placeSolventLabel(doc, p13C, s13C, c13C, solvHtml, true);
             }
             p13C.title = c13C.title || ("13C NMR (" + cfg.c13_mhz + " MHz, " + cfg.solvent + ")");
             p13C.update();

@@ -3,18 +3,21 @@
 1) Checks delivery directory cleanliness (single .cdxml, zero .cdx, non-empty deliverables)
 2) Verifies original input files SHA-256 unchanged
 3) Audits Word XML compliance on all .docx files
-4) Validates .cdxml XML well-formedness
+4) Validates .cdxml XML well-formedness & Panel 4 geometric arrow collision gate
 5) Audits 600-dpi 2D PNG trimmed pixel dimensions for strong-peak clipping anomalies
    (flags any 2D spectrum >25 px wider/taller than sibling 2D spectra on the same canvas)
-6) Audits SI PDF font sizes (peaks/integrals/axes) and renders:
+6) Audits SI PDF font sizes (peaks/integrals/axes), 1D solvent-label vector/text clearance
+   (blocking any hit within 2.5 pt), and 1D horizontal axis edge tick anti-clipping, and renders:
    - Per-page 180-dpi full previews
    - Dedicated 250-dpi zoomed 1H baseline/integral strip (qa_1h_integrals_zoom.png)
+   - Dedicated 300-dpi zoomed 1D solvent-label close-ups (qa_p<N>_solvent_zoom.png)
    - Dedicated 250-dpi zoomed 2D top & left external trace strips (qa_p<N>_2d_top_trace.png,
      qa_p<N>_2d_left_trace.png) for mandatory visual verification of zero flat-top clipping,
      weak-multiplet visibility, and widened-trace structure clearance."""
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -23,6 +26,11 @@ import zipfile
 import fitz
 import numpy as np
 from PIL import Image
+
+SOLVENT_LABEL_RE = re.compile(
+    r"(DMSO|CDCl|CD3OD|CD3CN|CD2Cl2|C6D6|D2O|MeOD|Acetone|Pyridine|Toluene|THF|DMF)",
+    re.I,
+)
 
 
 def sha256_file(path):
@@ -72,6 +80,290 @@ def audit_2d_png_dimensions(ddir, allow_plan_b=False, tol_px=25):
                 if not allow_plan_b:
                     alerts.append(msg)
     return dims, alerts
+
+
+def _rects_overlap(a, b):
+    """Inclusive AABB overlap test that works even for zero-width vertical or zero-height horizontal line rects."""
+    return not (a.x1 < b.x0 or a.x0 > b.x1 or a.y1 < b.y0 or a.y0 > b.y1)
+
+
+def _segment_to_rect_dist(p1, p2, rect):
+    """Exact Euclidean distance between line segment (p1, p2) and axis-aligned fitz.Rect."""
+    x1, y1, x2, y2 = float(p1.x), float(p1.y), float(p2.x), float(p2.y)
+    dx, dy = x2 - x1, y2 - y1
+    # Liang-Barsky intersection test against rect
+    t0, t1 = 0.0, 1.0
+    for p, q in (
+        (-dx, x1 - rect.x0),
+        (dx, rect.x1 - x1),
+        (-dy, y1 - rect.y0),
+        (dy, rect.y1 - y1),
+    ):
+        if abs(p) < 1e-12:
+            if q < 0.0:
+                break
+        else:
+            t = q / p
+            if p < 0.0:
+                if t > t1:
+                    break
+                if t > t0:
+                    t0 = t
+            else:
+                if t < t0:
+                    break
+                if t < t1:
+                    t1 = t
+    else:
+        return 0.0
+
+    def pt_rect_dist(px, py):
+        rx = max(rect.x0 - px, 0.0, px - rect.x1)
+        ry = max(rect.y0 - py, 0.0, py - rect.y1)
+        return math.hypot(rx, ry)
+
+    best = min(pt_rect_dist(x1, y1), pt_rect_dist(x2, y2))
+    l2 = dx * dx + dy * dy
+    for cx, cy in (
+        (rect.x0, rect.y0),
+        (rect.x1, rect.y0),
+        (rect.x0, rect.y1),
+        (rect.x1, rect.y1),
+    ):
+        t = 0.0 if l2 < 1e-12 else max(0.0, min(1.0, ((cx - x1) * dx + (cy - y1) * dy) / l2))
+        d = math.hypot(cx - (x1 + t * dx), cy - (y1 + t * dy))
+        if d < best:
+            best = d
+    return best
+
+
+def _sample_cubic_bezier(p0, p1, p2, p3, steps=8):
+    pts = []
+    for i in range(steps + 1):
+        t = i / steps
+        mt = 1.0 - t
+        x = mt**3 * p0.x + 3 * mt**2 * t * p1.x + 3 * mt * t**2 * p2.x + t**3 * p3.x
+        y = mt**3 * p0.y + 3 * mt**2 * t * p1.y + 3 * mt * t**2 * p2.y + t**3 * p3.y
+        pts.append(fitz.Point(x, y))
+    return pts
+
+
+def audit_1d_solvent_label_and_crop(page, pno, qdir, min_clearance_pt=2.5):
+    """Audit 1D solvent text annotation for vector/text occlusion (blocking < min_clearance_pt)
+    and export a mandatory 300-dpi close-up crop (qa_p<N>_solvent_zoom.png)."""
+    d = page.get_text("dict")
+    solv_entries = []
+    other_entries = []
+    page_h = float(page.rect.height)
+    for b in d["blocks"]:
+        if b["type"] != 0:
+            continue
+        for ln in b["lines"]:
+            txt = "".join(sp["text"] for sp in ln["spans"]).strip()
+            if not txt:
+                continue
+            r = fitz.Rect(ln["bbox"])
+            # Exclude figure caption header (y <= 85 pt) and bottom page number footer
+            if r.y0 <= 85.0 or r.y0 >= page_h - 70.0:
+                continue
+            max_sz = max(sp["size"] for sp in ln["spans"])
+            if SOLVENT_LABEL_RE.search(txt) and max_sz >= 9.0:
+                solv_entries.append((txt, r))
+            else:
+                other_entries.append((txt, r, max_sz))
+
+    if not solv_entries:
+        return None, [], None
+
+    union = fitz.Rect(solv_entries[0][1])
+    for _, r in solv_entries[1:]:
+        union |= r
+
+    # Absorb any trailing detached subscript digit span (e.g. '6' in DMSO-d6 or '3' in CDCl3)
+    remaining_other = []
+    for txt, r, max_sz in other_entries:
+        is_trailing_sub = (
+            re.fullmatch(r"\d+", txt)
+            and 4.5 <= max_sz <= 9.5
+            and (union.x1 - 2.0) <= r.x0 <= (union.x1 + 6.0)
+            and r.y1 >= (union.y0 - 2.0)
+            and r.y0 <= (union.y1 + 5.0)
+        )
+        if is_trailing_sub:
+            union |= r
+            solv_entries.append((txt, r))
+        else:
+            remaining_other.append((txt, r))
+
+    inflated = fitz.Rect(
+        union.x0 - min_clearance_pt,
+        union.y0 - min_clearance_pt,
+        union.x1 + min_clearance_pt,
+        union.y1 + min_clearance_pt,
+    )
+
+    vector_hits = 0
+    min_vec_dist = float("inf")
+    near_box = fitz.Rect(union.x0 - 40.0, union.y0 - 40.0, union.x1 + 40.0, union.y1 + 40.0)
+    for dr in page.get_drawings():
+        r = dr.get("rect")
+        if r is None or not _rects_overlap(r, near_box):
+            continue
+        is_stroked = dr.get("color") is not None
+        items = dr.get("items", [])
+        # Skip ONLY non-stroked large background/clip fill rects; NEVER skip large stroked spectrum curves!
+        if not is_stroked and r.width > 300 and r.height > 200:
+            continue
+        for item in items:
+            kind = item[0]
+            if kind == "l":
+                p1, p2 = item[1], item[2]
+                seg_r = fitz.Rect(min(p1.x, p2.x), min(p1.y, p2.y), max(p1.x, p2.x), max(p1.y, p2.y))
+                if not _rects_overlap(seg_r, near_box):
+                    continue
+                dist = _segment_to_rect_dist(p1, p2, union)
+                if dist < min_vec_dist:
+                    min_vec_dist = dist
+                if dist < min_clearance_pt:
+                    vector_hits += 1
+            elif kind == "c":
+                pts = _sample_cubic_bezier(item[1], item[2], item[3], item[4], steps=8)
+                for a, b_pt in zip(pts[:-1], pts[1:]):
+                    dist = _segment_to_rect_dist(a, b_pt, union)
+                    if dist < min_vec_dist:
+                        min_vec_dist = dist
+                    if dist < min_clearance_pt:
+                        vector_hits += 1
+            elif kind == "re":
+                rr = item[1]
+                if rr.width > 300 and rr.height > 200:
+                    continue
+                if _rects_overlap(rr, inflated):
+                    vector_hits += 1
+                    min_vec_dist = 0.0
+
+    text_hits = [t for t, r in remaining_other if _rects_overlap(r, inflated)]
+
+    crop = fitz.Rect(
+        max(0.0, union.x0 - 45.0),
+        max(0.0, union.y0 - 35.0),
+        min(float(page.rect.width), union.x1 + 55.0),
+        min(float(page.rect.height), union.y1 + 45.0),
+    )
+    zoom_path = os.path.join(qdir, f"qa_p{pno+1}_solvent_zoom.png")
+    page.get_pixmap(dpi=300, clip=crop, alpha=False).save(zoom_path)
+
+    issues = []
+    label_txt = "".join(t for t, _ in solv_entries)
+    min_dist_val = round(min_vec_dist, 2) if math.isfinite(min_vec_dist) else None
+    if vector_hits > 0:
+        issues.append(
+            f"Page {pno+1} 1D solvent label '{label_txt}' collides with or grazes spectrum curve/bar "
+            f"({vector_hits} vector hit(s), min_dist={min_dist_val} pt < {min_clearance_pt} pt); "
+            f"shift solvent_label_xy or use right/left edge anchor (solvent_label_align='auto'/'right')."
+        )
+    if text_hits:
+        issues.append(
+            f"Page {pno+1} 1D solvent label '{label_txt}' overlaps nearby text {text_hits} within {min_clearance_pt} pt."
+        )
+    meta = {
+        "page": pno + 1,
+        "label": label_txt,
+        "bbox": [round(v, 2) for v in union],
+        "vector_hits": vector_hits,
+        "min_vector_dist_pt": min_dist_val,
+        "text_overlaps": text_hits,
+        "min_clearance_pt": min_clearance_pt,
+        "zoom_crop": zoom_path,
+    }
+    return meta, issues, zoom_path
+
+
+def audit_1d_axis_edge_ticks(page, pno):
+    """Detect clipped leftmost/rightmost horizontal axis major tick digits on 1D NMR pages."""
+    axis_rect = None
+    for dr in page.get_drawings():
+        r = dr.get("rect")
+        if r and dr.get("color") is not None and r.width > 200.0 and r.height < 12.0 and r.y0 > 240.0:
+            if axis_rect is None or r.y1 > axis_rect.y1:
+                axis_rect = r
+    if axis_rect is None:
+        return None, []
+
+    d = page.get_text("dict")
+    ticks = []
+    for b in d["blocks"]:
+        if b["type"] != 0:
+            continue
+        for ln in b["lines"]:
+            txt = "".join(sp["text"] for sp in ln["spans"]).strip()
+            if not txt:
+                continue
+            r = fitz.Rect(ln["bbox"])
+            max_sz = max(sp["size"] for sp in ln["spans"])
+            fonts = " ".join(sp["font"] for sp in ln["spans"])
+            if (
+                "Arial" in fonts
+                and 4.5 <= max_sz <= 7.0
+                and -2.0 <= (r.y0 - axis_rect.y1) <= 14.0
+                and re.fullmatch(r"-?\d*\.?\d+", txt)
+            ):
+                ticks.append({"text": txt, "rect": r, "x0": r.x0, "x1": r.x1})
+
+    if len(ticks) < 3:
+        return None, []
+
+    ticks.sort(key=lambda t: t["x0"])
+    left_tick = ticks[0]
+    right_tick = ticks[-1]
+    issues = []
+
+    for side, tk in (("leftmost", left_tick), ("rightmost", right_tick)):
+        if re.match(r"^-?\.\d", tk["text"]):
+            issues.append(
+                f"Page {pno+1} 1D axis {side} tick '{tk['text']}' appears clipped (missing leading digit); "
+                f"widen zoom_x padding (1H >= 0.2 ppm, 13C >= 5 ppm past outermost major tick)."
+            )
+
+    if left_tick["x0"] < axis_rect.x0 - 1.5:
+        issues.append(
+            f"Page {pno+1} 1D axis leftmost tick '{left_tick['text']}' overhangs axis left edge "
+            f"(x0={left_tick['x0']:.2f} < axis_x0={axis_rect.x0:.2f} - 1.5 pt); widen downfield zoom_x padding."
+        )
+    if right_tick["x1"] > axis_rect.x1 + 1.5:
+        issues.append(
+            f"Page {pno+1} 1D axis rightmost tick '{right_tick['text']}' overhangs axis right edge "
+            f"(x1={right_tick['x1']:.2f} > axis_x1={axis_rect.x1:.2f} + 1.5 pt); widen upfield zoom_x padding."
+        )
+
+    # Check arithmetic progression break at the left/right extreme (e.g. '200' clipped to '00' before '190, 180')
+    try:
+        vals = [float(t["text"]) for t in ticks]
+        if len(vals) >= 4:
+            mid_steps = [round(vals[i] - vals[i + 1], 4) for i in range(1, len(vals) - 2)]
+            if mid_steps and all(abs(s - mid_steps[0]) < 1e-3 and s > 0 for s in mid_steps):
+                step = mid_steps[0]
+                if abs((vals[0] - vals[1]) - step) > 1e-3:
+                    issues.append(
+                        f"Page {pno+1} 1D axis leftmost tick '{left_tick['text']}' breaks uniform tick step "
+                        f"({step:g} ppm before '{ticks[1]['text']}', suspected leading-digit clipping); widen downfield zoom_x."
+                    )
+                if abs((vals[-2] - vals[-1]) - step) > 1e-3:
+                    issues.append(
+                        f"Page {pno+1} 1D axis rightmost tick '{right_tick['text']}' breaks uniform tick step "
+                        f"({step:g} ppm after '{ticks[-2]['text']}', suspected edge clipping); widen upfield zoom_x."
+                    )
+    except ValueError:
+        pass
+
+    meta = {
+        "page": pno + 1,
+        "axis_x": [round(axis_rect.x0, 2), round(axis_rect.x1, 2)],
+        "leftmost_tick": {"text": left_tick["text"], "x0": round(left_tick["x0"], 2), "x1": round(left_tick["x1"], 2)},
+        "rightmost_tick": {"text": right_tick["text"], "x0": round(right_tick["x0"], 2), "x1": round(right_tick["x1"], 2)},
+        "tick_count": len(ticks),
+    }
+    return meta, issues
 
 
 def main():
@@ -164,9 +456,11 @@ def main():
                     report["qa_renders"].append(fp)
                 break
 
-    # 5. SI PDF font check & visual preview rendering (1H integral zoom + 2D top/left trace strip zooms!)
+    # 5. SI PDF font check, 1D solvent clearance / axis edge tick gates & visual preview rendering
     pdfs = [f for f in files if f.lower().endswith(".pdf")]
     pdf_info = {}
+    solvent_clearance_audits = []
+    axis_edge_audits = []
     two_d_caption_re = re.compile(r"\b(COSY|HSQC|HMBC|NOESY|ROESY)\b", re.I)
 
     for fn in pdfs:
@@ -192,6 +486,21 @@ def main():
 
             is_1h = (pno == 0) or ("1H NMR" in page_text.replace("\n", " ") and "COSY" not in page_text)
             is_2d = bool(two_d_caption_re.search(page_text))
+
+            if not is_2d:
+                solv_meta, solv_issues, solv_zoom = audit_1d_solvent_label_and_crop(p, pno, qdir, min_clearance_pt=2.5)
+                if solv_meta:
+                    solv_meta["pdf"] = fn
+                    solvent_clearance_audits.append(solv_meta)
+                if solv_zoom:
+                    report["qa_renders"].append(solv_zoom)
+                issues.extend(solv_issues)
+
+                tick_meta, tick_issues = audit_1d_axis_edge_ticks(p, pno)
+                if tick_meta:
+                    tick_meta["pdf"] = fn
+                    axis_edge_audits.append(tick_meta)
+                issues.extend(tick_issues)
 
             if is_1h or is_2d:
                 hi_p = os.path.join(qdir, f"_qa_p{pno+1}_250.png")
@@ -234,6 +543,8 @@ def main():
         pdf_info[fn] = {"pages": len(doc), "page_fonts": page_fonts}
         doc.close()
     report["checks"]["pdf_audit"] = pdf_info
+    report["checks"]["1d_solvent_label_clearance"] = solvent_clearance_audits
+    report["checks"]["1d_axis_edge_ticks"] = axis_edge_audits
 
     report["ok"] = len(issues) == 0
     print(json.dumps(report, ensure_ascii=False, indent=2))
