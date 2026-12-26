@@ -1,6 +1,8 @@
 <div align="center">
 
-# nmr-si-publisher
+<img src="./assets/banner.png" alt="nmr-si-publisher — 发表级无界面核磁SI谱图排版与结构信号归属 Agent Skill" width="100%"/>
+
+<br/>
 
 **发表级无界面核磁SI谱图排版与结构信号归属 Agent Skill**
 

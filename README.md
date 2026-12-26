@@ -1,8 +1,8 @@
 <div align="center">
 
-# nmr-si-publisher
+<img src="./assets/banner.png" alt="nmr-si-publisher — Publication-Grade Headless NMR SI & Structure Assignment" width="100%"/>
 
-**Publication-Grade Headless NMR Supporting Information (SI) & Structure-Assignment Agent Skill**
+<br/>
 
 English | [简体中文](./README_ZH.md)
 
