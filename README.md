@@ -7,9 +7,9 @@
 English | [简体中文](./README_ZH.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Platform: Windows](https://img.shields.io/badge/Platform-Windows%20%2B%20MestReNova%2012%2B-0f766e.svg)](#prerequisites--environment)
-[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776ab.svg)](#prerequisites--environment)
-[![Agent Skills](https://img.shields.io/badge/Agent%20Skills-Compatible-1e3a5f.svg)](#installation-recommended-install-via-ai-agent)
+[![Platform: Windows](https://img.shields.io/badge/Platform-Windows%20%2B%20MestReNova%2012%2B-0f766e.svg)](#2-prerequisites-and-environment)
+[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776ab.svg)](#2-prerequisites-and-environment)
+[![Agent Skills](https://img.shields.io/badge/Agent%20Skills-Compatible-1e3a5f.svg)](#3-installation)
 
 *Turn raw Bruker NMR folders + a preliminary `.mnova` file + a shift-annotated ChemDraw `.cdx` into a self-contained, journal-ready SI PDF, editable Word SI, 5-panel ACS 1996 `.cdxml`, and three-line NMR assignment table — silently in the background, with zero desktop GUI interruption.*
 
@@ -17,25 +17,40 @@ English | [简体中文](./README_ZH.md)
 
 ---
 
-## Why `nmr-si-publisher`?
+## Table of Contents
 
-Formatting NMR Supporting Information for *Journal of Natural Products*, *Organic Letters*, or graduate theses is repetitive and error-prone: gray automatic solvent labels refuse to disappear, MestReNova overrides compound peak colors to navy `#000080`, 1H integral brackets collide with peak bases, 2D external traces flat-top clip strong solvent peaks, and Word tables inherit hidden paragraph pagination markers.
-
-`nmr-si-publisher` packages hard-won spectroscopic and software engineering safeguards into a **portable, 6-stage gated Agent Skill** compatible with Antigravity, Claude Code, Codex, Cursor, and other `SKILL.md`-compatible AI agents:
-
-| Capability | What It Solves |
-| :--- | :--- |
-| **100% Headless Silent Execution** | Runs `MestReNova.exe -nogui` in a hidden window — never steals desktop focus or opens intrusive GUI popups. |
-| **Zero-Clipping 2D External Traces** | Auto-stages non-ASCII/Chinese paths to pure ASCII, cleanly re-imports raw 1D/2D data, removes stray `Predicted` pages, binds all 2D `setTrace` projections *before* 1D `setPeaks`, detects high dynamic range (`> 20:1`), and natively supports Plan A (linear zero-clipping, `traces = 0.20–0.22`) and Plan B (`trace_c13_scale_peaks` + `trace_h1_anchor_peak`). |
-| **Publication 1D Layout & Anti-Overlap** | Calibrates font sizes to ACS SI 100% zoom (`~8.5 pt` peaks/integrals, `~6.0 pt` axes), keeps 1H integral brackets cleanly **below** baseline, and applies non-destructive off-screen headroom expansion (raw data 100% bitwise unmodified). |
-| **Spectroscopic Artifact Filtering** | Automatically checks shift/integral consistency and filters out `1JCH` breakthrough satellite doublets and F1 folding artifacts before compiling HMBC correlations. |
-| **Single 5-Panel ACS 1996 `.cdxml`** | Generates one clean `.cdxml` containing: (1) black unnumbered, (2) black numbered, (3) multi-heteroatom colored-bold numbered (`14.40 pt`), (4) 2D COSY/HMBC/NOESY correlation diagram with automated arc/bond/label collision pre-check & optional `panel4_scale` (`1.15–1.35`), and (5) independently enlarged (`1.50×`, `21.60 pt`) numbered shift-annotated structure (black 13C / blue 1H). |
-| **Academic Three-Line Word Tables** | Outputs XML-audited `.docx` files (`Times New Roman` + `SimSun`, zero soft breaks, zero outline levels, zero paragraph black squares) supporting both **Table 1** (new compound, dynamic 4/5/6 columns) and **Table 2** (optional known-compound literature comparison, including cross-solvent / cross-MHz headers & footnotes). |
-| **Programmatic + Multimodal Visual QA** | Audits PDF font pt sizes, 600-dpi 2D PNG clipping anomalies, Panel 4 geometric arrow collisions (`panel4_clearance_audit.json`), Word XML rules, original-file SHA-256 integrity, and forces high-res visual inspection of 250-dpi 1H/2D trace strips plus standalone 600-dpi `fig_2d_corr.png` close-ups. |
+- [1. Overview and Workflow](#1-overview-and-workflow)
+- [2. Prerequisites and Environment](#2-prerequisites-and-environment)
+- [3. Installation](#3-installation)
+- [4. Required Input Materials](#4-required-input-materials)
+- [5. Quick Start Usage Prompts](#5-quick-start-usage-prompts)
+- [6. Output Deliverables and Visual Showcase](#6-output-deliverables-and-visual-showcase)
+- [7. Repository Structure](#7-repository-structure)
+- [8. Scientific Integrity, Privacy, and Disclaimer](#8-scientific-integrity-privacy-and-disclaimer)
+- [9. Known Limitations and Roadmap](#9-known-limitations-and-roadmap)
+- [10. Citation and License](#10-citation-and-license)
 
 ---
 
-## Six-Stage Gated Workflow
+## 1. Overview and Workflow
+
+Formatting NMR Supporting Information for *Journal of Natural Products*, *Organic Letters*, or graduate theses is repetitive and error-prone: gray automatic solvent labels refuse to disappear, MestReNova overrides compound peak colors to navy `#000080`, 1H integral brackets collide with peak bases, 2D external traces flat-top clip strong solvent peaks, and Word tables inherit hidden pagination markers.
+
+`nmr-si-publisher` packages hard-won spectroscopic and software engineering safeguards into a **portable, 6-stage gated Agent Skill** compatible with Antigravity, Claude Code, Codex, Cursor, and other `SKILL.md`-compatible AI agents.
+
+### 1.1 Key Capabilities
+
+| Capability | What It Solves |
+| :--- | :--- |
+| **100% Headless Silent Execution** | Runs `MestReNova.exe -nogui` invisibly in the background — zero GUI popups and zero desktop focus interruption. |
+| **Zero-Clipping 2D External Traces** | Auto-stages non-ASCII paths, cleanly re-imports raw 1D/2D data, removes stray `Predicted` pages, binds 2D traces before 1D peak picking, and supports Plan A (linear zero-clipping, `0.20–0.22`) and Plan B (`trace_c13_scale_peaks` + `trace_h1_anchor_peak`) when dynamic range exceeds `20:1`. |
+| **ACS-Calibrated 1D Layout** | Matches ACS SI 100% zoom typography (`~8.5 pt` peaks/integrals, `~6.0 pt` axes), keeps 1H integral brackets strictly below baseline, and expands top headroom non-destructively (raw data 100% bitwise unmodified). |
+| **Spectroscopic Artifact Filtering** | Cross-checks shift, integral, and carbon parity and filters `1JCH` breakthrough satellite doublets and HSQC F1 folding artifacts before compiling HMBC correlations. |
+| **Single 5-Panel ACS 1996 `.cdxml`** | Outputs all 5 panels in one file: Panels 1–3 at `14.40 pt` (black unnumbered, black numbered, heteroatom colored-bold), Panel 4 2D correlation diagram (automated collision pre-check + optional `panel4_scale`), and Panel 5 enlarged `1.50×` (`21.60 pt`) with black 13C / blue 1H shifts. |
+| **Academic Three-Line Word Tables** | Generates XML-audited `.docx` files (`Times New Roman` + `SimSun`, zero soft breaks, zero outline levels, zero hidden pagination squares) for **Table 1** (new compound, 4–6 columns) and optional **Table 2** (known-compound comparison, including cross-solvent / cross-MHz support). |
+| **Programmatic + Visual Dual QA Gate** | Audits PDF font sizes, 600-dpi 2D clipping anomalies, Panel 4 arrow clearances (`panel4_clearance_audit.json`), Word XML rules, and original-file SHA-256 integrity, plus mandatory high-res visual checks of 250-dpi trace strips and standalone 600-dpi `fig_2d_corr.png`. |
+
+### 1.2 Six-Stage Gated Workflow
 
 ```mermaid
 flowchart LR
@@ -50,9 +65,11 @@ flowchart LR
     S5 -->|100% Pass| DONE["Deliver Verified Package\n(Originals Untouched)"]
 ```
 
+<p align="right"><a href="#table-of-contents">↑ Back to Contents</a></p>
+
 ---
 
-## Prerequisites & Environment
+## 2. Prerequisites and Environment
 
 > **Commercial Software Notice**: This repository contains open-source automation scripts and workflow rules only. It does **not** bundle MestReNova or ChemDraw; you must have a legitimately licensed local copy of MestReNova.
 
@@ -70,11 +87,13 @@ Run the built-in Stage 0 silent environment checker anytime to verify readiness:
 python "<path-to-skill>/scripts/check_env.py"
 ```
 
+<p align="right"><a href="#table-of-contents">↑ Back to Contents</a></p>
+
 ---
 
-## Installation (Recommended: Install via AI Agent)
+## 3. Installation
 
-### Method 1: One-Prompt Installation via Your AI Agent (Recommended)
+### 3.1 One-Prompt Installation via AI Agent (Recommended)
 
 Simply paste the following prompt into **Antigravity**, **Claude Code**, **Codex**, **Cursor**, or any `SKILL.md`-compatible AI agent:
 
@@ -83,14 +102,14 @@ Simply paste the following prompt into **Antigravity**, **Claude Code**, **Codex
 > 2. Install the Python dependencies listed in `requirements.txt` (`PyMuPDF`, `python-docx`, `lxml`, `Pillow`, `numpy`).
 > 3. Run `scripts/check_env.py` silently to verify MestReNova `-nogui`, Python libraries, and system fonts, and report the result.
 
-### Method 2: One-Line CLI via `skills`
+### 3.2 One-Line CLI via `npx skills`
 
 ```bash
 npx skills add CodeNewbie88/nmr-si-publisher
 pip install PyMuPDF python-docx lxml Pillow numpy
 ```
 
-### Method 3: Manual Git Clone
+### 3.3 Manual Git Clone
 
 ```powershell
 git clone https://github.com/CodeNewbie88/nmr-si-publisher.git
@@ -107,17 +126,21 @@ Copy `skills/nmr-si-publisher/` to your agent's skills discovery path:
 | **Codex** | `~/.codex/skills/nmr-si-publisher/` |
 | **Workspace-Local (Any Agent)** | `<your-project>/.agents/skills/nmr-si-publisher/` |
 
+<p align="right"><a href="#table-of-contents">↑ Back to Contents</a></p>
+
 ---
 
-## Required Input Materials
+## 4. Required Input Materials
 
-Before triggering the workflow, place all three required input materials in **one compound folder**:
+Before triggering the workflow, place all three required input materials in **one compound folder**.
+
+### 4.1 Input and Output Overview Diagram
 
 <div align="center">
   <img src="./assets/inputs_diagram_en.png" alt="Required Input Materials and Self-Contained Output Overview" width="100%"/>
 </div>
 
-### Input Checklist & Standards
+### 4.2 Input Checklist and Standards
 
 1. **Raw Bruker NMR Folders (`1/`, `2/`, `3/`, ...)**
    - **Mandatory baseline**: `1H` (`fid` + `acqus`) and `13C` (`fid` + `acqus`).
@@ -130,9 +153,11 @@ Before triggering the workflow, place all three required input materials in **on
    - **Why `.cdx`?** MestReNova 12 headless scripting natively imports binary `.cdx` (or standard MDL V2000 `.mol` as an automatic fallback in `finalize_nmr.qs`, whereas `.cdxml` is skipped by Mnova 12) for clean vector structure embedding inside `.mnova`.
    - Not sure how to prepare preliminary files? See the built-in beginner guide: [`skills/nmr-si-publisher/references/user_prep_guide.md`](./skills/nmr-si-publisher/references/user_prep_guide.md).
 
+<p align="right"><a href="#table-of-contents">↑ Back to Contents</a></p>
+
 ---
 
-## Quick Start Usage Prompts
+## 5. Quick Start Usage Prompts
 
 Open a new conversation with your AI agent and attach or point to your compound folder:
 
@@ -148,9 +173,13 @@ Please use the nmr-si-publisher skill to process the NMR data in: <path/to/your/
 Use known-compound comparison mode (Table 2). Here are the literature NMR shifts for comparison: <paste or attach literature table>.
 ```
 
+<p align="right"><a href="#table-of-contents">↑ Back to Contents</a></p>
+
 ---
 
-## Output Deliverables & Visual Showcase
+## 6. Output Deliverables and Visual Showcase
+
+### 6.1 Self-Contained Output Directory Layout
 
 All generated deliverables are placed inside a **single self-contained folder** next to your original `.mnova`, leaving your original folder and raw files untouched (SHA-256 verified):
 
@@ -165,33 +194,37 @@ All generated deliverables are placed inside a **single self-contained folder** 
 └── 单张高清谱图/                  # Individually trimmed 600-dpi PNGs (Figure_S1..Sn)
 ```
 
-### Public Open-Access Demo (`Ibuprofen`, C₁₃H₁₈O₂, 600 MHz / 150 MHz in CDCl₃)
+### 6.2 Public Open-Access Demo: Ibuprofen (600 MHz, CDCl3)
 
-All repository examples and showcases are generated end-to-end by `nmr-si-publisher` from real, open-licensed **600 MHz Bruker raw NMR data of ibuprofen (`CAS 15687-27-1`)** sourced from [`cheminfo/bruker-data-test`](https://github.com/cheminfo/bruker-data-test/tree/main/data/zipped/ibuprofen) (**MIT License** — raw Bruker archives are linked rather than committed to keep this repository lightweight). Explore all deliverables in [`examples/ibuprofen_demo/`](./skills/nmr-si-publisher/examples/ibuprofen_demo/README.md):
+All repository examples and showcases are generated end-to-end by `nmr-si-publisher` from real, open-licensed **600 MHz Bruker raw NMR data of ibuprofen (`C13H18O2`, `CAS 15687-27-1`, 600 MHz / 150 MHz in CDCl3)** sourced from [`cheminfo/bruker-data-test`](https://github.com/cheminfo/bruker-data-test/tree/main/data/zipped/ibuprofen) (**MIT License** — raw Bruker archives are linked rather than committed to keep this repository lightweight). Explore all deliverables in [`examples/ibuprofen_demo/`](./skills/nmr-si-publisher/examples/ibuprofen_demo/README.md).
 
-#### 1. Publication-Grade 5-Page 100% Vector SI Spectra Output (`Figure S1–S5`)
+#### 6.2.1 Publication-Grade 5-Page 100% Vector SI Spectra (Figure S1–S5)
+
 *(Generated silently via headless `MestReNova -nogui`: calibrated ACS font sizes, 1H integral brackets strictly below baseline, clean `CDCl3` labels, phase-sensitive Edited HSQC with red `CH`/`CH3` & blue `CH2`, and sharp unclipped Plan A 2D external traces — inspect the full vector PDF directly: [`ibuprofen-SI谱图样稿.pdf`](./skills/nmr-si-publisher/examples/ibuprofen_demo/ibuprofen-SI谱图样稿.pdf))*
 
 <div align="center">
   <img src="./assets/output_si_spectra_showcase.png" alt="5-Page Vector SI NMR Spectra Showcase (Ibuprofen 600 MHz CDCl3)" width="100%"/>
 </div>
 
-#### 2. Consolidated 5-Panel ACS 1996 ChemDraw Output (`.cdxml`)
+#### 6.2.2 Consolidated 5-Panel ACS 1996 ChemDraw File (.cdxml)
+
 *(Top-left: black unnumbered; Top-right: black numbered `1–13`; Mid-left: heteroatom colored-bold numbered; Mid-right: 2D COSY/HMBC diagram + warning-free legend — Panels 1–4 strictly `14.40 pt`; Bottom-left: independently scaled `1.50×` (`21.60 pt`) numbered structure with black 13C / blue 1H shifts + color key)*
 
 <div align="center">
   <img src="./assets/output_cdxml_5panel.png" alt="5-Panel ACS 1996 ChemDraw Output Showcase (Ibuprofen)" width="88%"/>
 </div>
 
-#### 3. Academic Three-Line Signal-Assignment Word Tables (Table 1 & Optional Table 2)
+#### 6.2.3 Academic Three-Line Signal-Assignment Word Tables (Table 1 and Table 2)
 
 <div align="center">
   <img src="./assets/output_tables_showcase.png" alt="Academic Three-Line Assignment Word Table Showcase (Ibuprofen Table 1 and Table 2)" width="100%"/>
 </div>
 
+<p align="right"><a href="#table-of-contents">↑ Back to Contents</a></p>
+
 ---
 
-## Repository Structure
+## 7. Repository Structure
 
 ```text
 nmr-si-publisher/
@@ -210,18 +243,22 @@ nmr-si-publisher/
         └── examples/ibuprofen_demo/       # Verified public 600 MHz MIT self-test & SI PDF benchmark
 ```
 
+<p align="right"><a href="#table-of-contents">↑ Back to Contents</a></p>
+
 ---
 
-## Scientific Integrity, Privacy & Disclaimer
+## 8. Scientific Integrity, Privacy, and Disclaimer
 
 - **Local Offline Processing**: All NMR parsing, MestReNova formatting, ChemDraw XML synthesis, and Word/PDF assembly execute locally on your machine. (Note: during Stage 5 multimodal visual QA, rendered preview PNGs are inspected by whichever LLM backend powers your agent — consider your institutional data policy when handling unpublished structures with cloud LLMs.)
 - **Zero-Fabrication Gate**: If chemical shifts, integrations, carbon counts, or 2D correlations disagree, the skill halts and reports the conflict rather than guessing.
 - **Human Review Responsibility**: This tool automates formatting, artifact filtering, and consistency checks; final scientific responsibility for structure elucidation and NMR data accuracy prior to journal submission always rests with the authors.
 - **Trademarks**: MestReNova is a trademark of Mestrelab Research S.L.; ChemDraw is a trademark of Revvity Signals Software, Inc. This project is an independent open-source automation skill and is not affiliated with either vendor.
 
+<p align="right"><a href="#table-of-contents">↑ Back to Contents</a></p>
+
 ---
 
-## Known Limitations & Roadmap
+## 9. Known Limitations and Roadmap
 
 - [x] Windows + MestReNova 12+ headless (`-nogui`) automation for Bruker 1D/2D datasets
 - [x] Multi-heteroatom bold coloring (`O`, `N`, `S`, `F`, `Cl`, `Br`, `I`, `P`) and 5-panel ACS 1996 `.cdxml`
@@ -230,9 +267,11 @@ nmr-si-publisher/
 - [ ] Varian / Agilent & JEOL raw data classification support
 - [ ] macOS MestReNova headless wrapper support
 
+<p align="right"><a href="#table-of-contents">↑ Back to Contents</a></p>
+
 ---
 
-## Citation & License
+## 10. Citation and License
 
 Released under the [MIT License](./LICENSE) — Copyright (c) 2026 **CodeWong**.
 
@@ -248,3 +287,5 @@ If `nmr-si-publisher` saves you time in preparing Supporting Information for a p
   url          = {https://github.com/CodeNewbie88/nmr-si-publisher}
 }
 ```
+
+<p align="right"><a href="#table-of-contents">↑ Back to Contents</a></p>
