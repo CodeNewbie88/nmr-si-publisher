@@ -250,10 +250,14 @@ def run_mnova_audit(mnova_exe, mnova_file, scratch_dir, audit_qs_path):
             timeout=90,
         )
         if r.returncode == 0 and os.path.isfile(out_json):
-            data = json.load(open(out_json, encoding="utf-8"))
+            raw_bytes = open(out_json, "rb").read()
+            try:
+                data = json.loads(raw_bytes.decode("utf-8"))
+            except UnicodeDecodeError:
+                data = json.loads(raw_bytes.decode("gb18030", errors="replace"))
             final_out = os.path.join(abs_scratch, "mnova_audit_out.json")
-            if os.path.abspath(out_json) != os.path.abspath(final_out):
-                shutil.copy2(out_json, final_out)
+            with open(final_out, "w", encoding="utf-8") as wf:
+                json.dump(data, wf, ensure_ascii=False, indent=2)
             return data
         return {"error": f"Mnova audit failed (rc={r.returncode})"}
     finally:

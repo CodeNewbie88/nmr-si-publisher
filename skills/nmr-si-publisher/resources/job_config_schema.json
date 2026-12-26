@@ -11,6 +11,9 @@
     "c13_mhz": { "type": "integer", "default": 150 },
     "table_mode": { "type": "string", "enum": ["new_table1", "known_table2"], "default": "new_table1" },
     "literature_ref": { "type": "string", "description": "Reference tag for known_table2 mode (e.g. '[1]')" },
+    "literature_solvent": { "type": "string", "description": "Optional solvent for literature column in known_table2 when different from measured solvent (defaults to solvent)" },
+    "literature_h1_mhz": { "type": "integer", "description": "Optional 1H field strength (MHz) for literature report in known_table2 footnote (defaults to h1_mhz)" },
+    "literature_c13_mhz": { "type": "integer", "description": "Optional 13C field strength (MHz) for literature report in known_table2 footnote (defaults to c13_mhz)" },
     "paths": {
       "type": "object",
       "properties": {
@@ -74,6 +77,11 @@
       "type": "object",
       "description": "Normalized ACS 1996 atoms, bonds, carbon_numbers, cosy_bonds, hmbc_arrows, noesy_arrows, and shift_annotations (Panel 5: independently scaled by panel5_scale, default 1.50 -> 21.60 pt bonds, 13C black / 1H blue)",
       "properties": {
+        "panel4_scale": {
+          "type": "number",
+          "default": 1.0,
+          "description": "Optional uniform scale factor applied to Panel 4 (2D correlation diagram, e.g. 1.15-1.35) when the standard 14.40 pt skeleton is too compact to route HMBC/NOESY arrows cleanly without bond/label occlusion."
+        },
         "panel5_scale": {
           "type": "number",
           "default": 1.50,
@@ -131,7 +139,13 @@
     },
     "assignment_table": {
       "type": "object",
-      "description": "Verified rows for Table 1 (new compound) or Table 2 (known compound comparison) plus footnotes"
+      "description": "Verified rows for Table 1 (new compound) or Table 2 (known compound comparison) plus footnotes",
+      "properties": {
+        "figure_scale": { "type": "number", "default": 1.20, "description": "Physical display scale factor for fig_numbered_colored.png in Word" },
+        "figure_scale_2d": { "type": "number", "description": "Optional independent display scale factor for fig_2d_corr.png in Word (defaults to figure_scale; auto-capped at 15.2 cm width)" },
+        "include_cosy": { "type": "boolean", "default": true },
+        "noesy_column_name": { "type": ["string", "null"], "default": null }
+      }
     }
   }
 }

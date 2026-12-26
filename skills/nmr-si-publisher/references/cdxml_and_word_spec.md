@@ -52,7 +52,7 @@ All 5 panels live cleanly spaced in a **2-column × 3-row** layout on Page 1 (`5
 1. **Row 1 Left (Panel 1)**: Pure black unnumbered structure (for SI spectra).
 2. **Row 1 Right (Panel 2)**: Pure black carbon-numbered structure (continuous natural-product numbering, backup).
 3. **Row 2 Left (Panel 3)**: Heteroatom colored-bold carbon-numbered structure (for Word assignment document).
-4. **Row 2 Right (Panel 4)**: 2D key correlation diagram (black-bold heteroatoms, red bold `COSY` bonds, blue curved `HMBC` arrows pointing `H -> C`, plus optional magenta dashed double-headed `NOESY`/`ROESY` arrows if available — if NOESY/ROESY is present and cluttered, place a dedicated side-by-side 3D/NOESY panel with explicit stereocenter `H` atoms) + clean vertical legend (`COSY`, `HMBC`, optional `NOESY`/`ROESY`). Note: encode the red bold `COSY` legend bar as a non-chemical `<arrow LineType="Bold" color="4"/>` (no arrowhead) rather than an isolated `<fragment>` bond so ChemDraw never draws a red chemistry-warning squiggle around the legend.
+4. **Row 2 Right (Panel 4)**: 2D key correlation diagram (black-bold heteroatoms, red bold `COSY` bonds, blue curved `HMBC` arrows pointing `H -> C`, plus optional magenta dashed double-headed `NOESY`/`ROESY` arrows if available — if NOESY/ROESY is present and cluttered, place a dedicated side-by-side 3D/NOESY panel with explicit stereocenter `H` atoms) + clean vertical legend (`COSY`, `HMBC`, optional `NOESY`/`ROESY`). Note: encode the red bold `COSY` legend bar as a non-chemical `<arrow LineType="Bold" color="4"/>` (no arrowhead) rather than an isolated `<fragment>` bond so ChemDraw never draws a red chemistry-warning squiggle around the legend. Supports optional uniform scaling via `structure.panel4_scale` (default `1.0`; use `1.15–1.35` when a compact or densely substituted skeleton cannot route arrows cleanly at `14.40 pt`).
 5. **Row 3 Left (Panel 5 — Independently Enlarged `panel5_scale = 1.50`)**: Pure black carbon-numbered structure **with verified chemical shift annotations** placed cleanly next to each corresponding atom:
    - **Independent Scaling (`panel5_scale`, default `1.50`)**: Because a 5-character `13C` shift (e.g., `165.8`, `174.9`) is ~18 pt wide — wider than a single `14.40 pt` bond — Panel 5 scales ONLY its own skeleton coordinates by `panel5_scale` (`1.50` -> `21.60 pt` bonds, 2.25× area per atom) while Panels 1–4 remain strictly at ACS 1996 `14.40 pt` for direct publication reuse. Double-bond spacing in the PyMuPDF preview scales proportionally (`L × 0.17`) to match ChemDraw native rendering.
    - **Typography Hierarchy on Panel 5**: Atom labels stay `Arial 10 pt`, carbon numbers use `Arial 6.5 pt` anchored tightly to their nearest carbon vertex (`~1.125×` local offset so they never drift away from the skeleton), and shift values use default `Arial 7.0 pt` (`panel5_shift_size`, with optional `panel5_shift_annotations` override).
@@ -60,6 +60,20 @@ All 5 panels live cleanly spaced in a **2-column × 3-row** layout on Page 1 (`5
    - **1H chemical shifts**: Blue (`color="8"`, `#0000FF`), default `Arial 7.0 pt`, 2 decimal places (e.g., `7.64`, `4.20`; diastereotopic `CH2` formatted as `1.81 / 1.63`; exchangeable `OH`/`NH2` placed cleanly next to their heteroatoms).
    - Every shift text node MUST carry `InterpretChemically="no"` and be anchored immediately adjacent to its **own** atom vertex (NEVER place a carbonyl `13C` shift above the carbonyl `=O` oxygen or a ring-carbon `13C` shift under a substituent heteroatom like `NH2`/`OH` where it visually appears assigned to the heteroatom; only exchangeable `1H` shifts such as `OH`/`NH`/`NH2` sit next to their heteroatoms), offset cleanly from both bond lines and the `6.5 pt` carbon number with zero overlap.
    - Place a compact pure-ASCII color key (`13C shift (ppm)` in black, `1H shift (ppm)` in blue) neatly to the right of Panel 5, with Row 3 origin, legend x-coordinate, and CDXML page bounds auto-computed from the scaled Panel 5 bounding box.
+
+### 2D Correlation Diagram (Panel 4) Arrow Routing, Clearance & Scaling Rules
+1. **Open-Bay Concave Routing First**:
+   - On any 120° `A–B–C` zig-zag fragment (aliphatic chains such as `n`-propyl/butyl, ester/ether `C–O–C`, etc.), route three-bond `A -> C` HMBC arrows through the **concave open-bay side** (route below an upward `^` peak; route above a downward `v` trough). NEVER jump across the exterior peak of `B` or a heteroatom label with a shallow arc (at `14.40 pt` bond length, a 120° peak rises `7.20 pt` + `1.0 pt` COSY half-width = `8.20 pt`, which a `|α| ≈ 74°` arc inevitably slices through!).
+   - Exterior bypass is permitted ONLY when the concave bay is occupied by another ring/substituent, and MUST use a steep arc (`|α| ≥ 130°`) clearing the intermediate bond/heteroatom edge by `≥ 2.5 pt`.
+2. **Target Fidelity**:
+   - Keep `tail` close to the donor H atom vertex (`1.5–3.5 pt` offset) and `head` clearly pointing at the target C atom vertex (`2.0–4.0 pt` offset). Never push endpoints `> 5.5 × panel4_scale pt` away from their anchor vertices.
+3. **Four Zero-Tolerance Visual Defects**:
+   - Zero crossing, overlap, or grazing contact between any arrow arc and any chemical bond (single, double, or red bold `COSY` bond).
+   - Zero overlap between any arrow arc/arrowhead and heteroatom letters (`O`, `N`, `OH`, `NH2`, etc.).
+   - Zero arrow-to-arrow crossing or arrowhead collision.
+   - Zero ambiguous target pointing or cramped layout (when `14.40 pt` is too tight, set `structure.panel4_scale = 1.15–1.35`; arrow endpoint local offsets remain tight in pt while the skeleton expands proportionally, and CDXML Row 2/3 & legend positions auto-adjust).
+4. **Automated Geometric Pre-Check (`build_cdxml_and_figs.py` -> `panel4_clearance_audit.json`)**:
+   - Every Panel 4 build samples `N = 40` points per arc and enforces `d_bond ≥ 1.8 pt` (single), `d_bond ≥ 2.4 pt` (`COSY` red bold & double/triple bonds), `d_label ≥ 1.8 pt` (heteroatom text boxes), `d_arrow ≥ 1.5 pt` (no crossings), and endpoint drift `≤ 5.5 × scale pt`. Any collision blocks `qa_verify_outputs.py` (`ok: false`).
 
 ### Curved Arrow Sign Convention in CDXML
 Given `Tail = (tx, ty)`, `Head = (hx, hy)`, chord length `L`, midpoint `M`, and right unit normal `n_right = (-dy/L, dx/L)` in screen y-down coordinates:
@@ -73,10 +87,10 @@ Given `Tail = (tx, ty)`, `Head = (hx, hy)`, chord length `L`, midpoint `M`, and 
 ### Page Layout & Visual Hierarchy
 - A4 portrait (`21.0 × 29.7 cm`), `2.54 cm` margins on all sides (`15.92 cm` printable width).
 - **Figure Row 1 (Centered)**: 600 dpi colored-bold numbered structure.
-- **Figure Row 2 (Centered)**: 600 dpi 2D key correlation diagram + legend, rendered at the **exact same physical bond scale** (e.g., `1.20×–1.25×` of 14.40 pt) as Row 1 so both structures match identically.
+- **Figure Row 2 (Centered)**: 600 dpi 2D key correlation diagram + legend, rendered at coordinated physical scale (`assignment_table.figure_scale`, or optional independent `assignment_table.figure_scale_2d` when `panel4_scale > 1.0`, auto-capped at `15.2 cm` printable width).
 - **Table Caption (Centered, Normal paragraph — NEVER a Heading style)**:
   - Table 1 (New compound): `**Table 1.** 1D and 2D NMR (<Solvent>) data for **<Name>**.`
-  - Table 2 (Optional known compound): `**Table 2.** Comparison of 1H and 13C NMR (<Solvent>) data for **<Name>** with literature report.`
+  - Table 2 (Optional known compound): `**Table 2.** Comparison of 1H and 13C NMR (<Solvent>) data for **<Name>** with literature report.` Supports cross-solvent comparison via optional `literature_solvent`, `literature_h1_mhz`, and `literature_c13_mhz` (rendering each group header and footnote accurately with its own solvent and field strength).
 
 ### Academic Three-Line Table (三线表) Styling
 - **Top rule**: `1.5 pt` (`w:sz="12"`, solid `#000000`) on header row top.

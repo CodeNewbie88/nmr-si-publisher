@@ -177,13 +177,291 @@ def resolve_pt(atom_pos, pt_spec):
 
 
 def get_panel_scale(struct_cfg, mode, scale_override=None):
-    """Return panel coordinate scale: strictly 1.0 for Panels 1-4 (14.40 pt ACS 1996);
+    """Return panel coordinate scale: strictly 1.0 for Panels 1-3 (14.40 pt ACS 1996);
+    optional panel4_scale (default 1.0) for Panel 4 (2D correlation diagram);
     panel5_scale (default 1.50 -> 21.60 pt bonds) for Panel 5."""
     if scale_override is not None:
         return float(scale_override)
     if mode == "black_num_shifts":
         return float(struct_cfg.get("panel5_scale", 1.50))
+    if mode == "corr_2d":
+        return float(struct_cfg.get("panel4_scale", 1.0))
     return 1.0
+
+
+def resolve_arrow_pt(atom_pos, pt_spec, scale=1.0):
+    """Resolve 2D correlation arrow endpoint on scaled Panel 4.
+    When anchored to an atom, scales atom position by `scale` while keeping tight local
+    pt offsets `(dx, dy)` by default (unless `scale_offsets: true`) so arrows stay
+    closely anchored to enlarged vertices without drifting."""
+    if isinstance(pt_spec, dict):
+        if "atom" in pt_spec:
+            ax, ay = atom_pos[pt_spec["atom"]]
+            dx, dy = float(pt_spec.get("dx", 0.0)), float(pt_spec.get("dy", 0.0))
+            if pt_spec.get("scale_offsets", False):
+                return (ax * scale + dx * scale, ay * scale + dy * scale)
+            return (ax * scale + dx, ay * scale + dy)
+        return (float(pt_spec["x"]) * scale, float(pt_spec["y"]) * scale)
+    return (float(pt_spec[0]) * scale, float(pt_spec[1]) * scale)
+
+
+def sample_arc_points(tail, head, ang_deg, n_samples=40):
+    arc = compute_arc_params(tail, head, ang_deg)
+    cx, cy = arc["center"]
+    R_arc = arc["R"]
+    tx, ty = tail
+    th0 = math.atan2(ty - cy, tx - cx)
+    sweep = math.radians(-ang_deg)
+    return [
+        (cx + R_arc * math.cos(th0 + sweep * i / (n_samples - 1)),
+         cy + R_arc * math.sin(th0 + sweep * i / (n_samples - 1)))
+        for i in range(n_samples)
+    ]
+
+
+def _point_to_segment_dist(px, py, x1, y1, x2, y2):
+    dx, dy = x2 - x1, y2 - y1
+    l2 = dx * dx + dy * dy
+    if l2 < 1e-9:
+        return math.hypot(px - x1, py - y1)
+    t = max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / l2))
+    return math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+
+
+def _point_to_rect_dist(px, py, rx0, ry0, rx1, ry1):
+    dx = max(rx0 - px, 0.0, px - rx1)
+    dy = max(ry0 - py, 0.0, py - ry1)
+    return math.hypot(dx, dy)
+
+
+def _segments_intersect(p1, p2, q1, q2):
+    def orient(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    def on_seg(a, b, c):
+        return (min(a[0], b[0]) - 1e-6 <= c[0] <= max(a[0], b[0]) + 1e-6 and
+                min(a[1], b[1]) - 1e-6 <= c[1] <= max(a[1], b[1]) + 1e-6)
+    o1, o2 = orient(p1, p2, q1), orient(p1, p2, q2)
+    o3, o4 = orient(q1, q2, p1), orient(q1, q2, p2)
+    if (o1 > 1e-6 and o2 < -1e-6 or o1 < -1e-6 and o2 > 1e-6) and \
+       (o3 > 1e-6 and o4 < -1e-6 or o3 < -1e-6 and o4 > 1e-6):
+        return True
+    if abs(o1) <= 1e-6 and on_seg(p1, p2, q1): return True
+    if abs(o2) <= 1e-6 and on_seg(p1, p2, q2): return True
+    if abs(o3) <= 1e-6 and on_seg(q1, q2, p1): return True
+    if abs(o4) <= 1e-6 and on_seg(q1, q2, p2): return True
+    return False
+
+
+def _hetero_label_rect(atom, scale=1.0):
+    lbl = atom.get("label")
+    if not lbl:
+        return None
+    ax, ay = float(atom["x"]) * scale, float(atom["y"]) * scale
+    est_w = max(7.4, len(lbl) * 6.8)
+    align = atom.get("align", "Left")
+    if align == "Right":
+        x1 = ax + 3.9
+        x0 = x1 - est_w
+    elif align == "Center":
+        x0, x1 = ax - est_w / 2.0, ax + est_w / 2.0
+    else:
+        x0 = ax - 3.9
+        x1 = x0 + est_w
+    return (x0, ay - 4.6, x1, ay + 4.2)
+
+
+def audit_2d_arrow_clearances(struct_cfg, scale=None):
+    """Pure-geometry collision & target-fidelity audit for Panel 4 (HMBC/NOESY arrows).
+    Checks:
+      1) Arc body vs all chemical bonds (single >= 1.8 pt, COSY red bold / double >= 2.4 pt)
+      2) Arc body vs explicit heteroatom label BoundingBoxes (>= 1.8 pt)
+      3) Arrow vs arrow crossing / mid-body overlap (>= 1.5 pt)
+      4) Tail/head endpoint distance from target atom vertices (<= 5.5 * scale pt)."""
+    atoms = struct_cfg["atoms"]
+    bonds = struct_cfg["bonds"]
+    atom_map = {a["key"]: a for a in atoms}
+    atom_pos = {a["key"]: (float(a["x"]), float(a["y"])) for a in atoms}
+    s = float(scale) if scale is not None else get_panel_scale(struct_cfg, "corr_2d")
+
+    all_arrows = []
+    for idx, arr in enumerate(struct_cfg.get("hmbc_arrows", [])):
+        all_arrows.append(("HMBC", idx, arr))
+    for idx, arr in enumerate(struct_cfg.get("noesy_arrows", [])):
+        all_arrows.append(("NOESY", idx, arr))
+
+    # Build rendered bond segments in scaled Panel 4 coordinates
+    bond_segs = []
+    for b in bonds:
+        a1, a2 = atom_map[b["b"]], atom_map[b["e"]]
+        p1 = (float(a1["x"]) * s, float(a1["y"]) * s)
+        p2 = (float(a2["x"]) * s, float(a2["y"]) * s)
+        t1 = 5.4 if (int(a1.get("element", 6)) != 6 or a1.get("label")) else 0.0
+        t2 = 5.4 if (int(a2.get("element", 6)) != 6 or a2.get("label")) else 0.0
+        q1, q2 = trim_segment(p1, p2, t1, t2)
+        is_cosy = bool(b.get("cosy", False))
+        order = int(b.get("order", 1))
+        min_req = 2.4 if (is_cosy or order >= 2) else 1.8
+        bond_segs.append({
+            "b": b["b"], "e": b["e"], "q1": q1, "q2": q2,
+            "is_cosy": is_cosy, "order": order, "min_req": min_req,
+            "name": f'{b["b"]}-{b["e"]}' + (" (COSY)" if is_cosy else (f" (order={order})" if order >= 2 else "")),
+        })
+
+    # Build heteroatom label boxes
+    label_boxes = []
+    for a in atoms:
+        rect = _hetero_label_rect(a, s)
+        if rect is not None:
+            label_boxes.append({"key": a["key"], "label": a.get("label"), "rect": rect})
+
+    collisions = []
+    warnings = []
+    arrow_summaries = []
+    sampled_arcs = []
+
+    for kind, idx, arr in all_arrows:
+        t_spec, h_spec = arr["tail"], arr["head"]
+        t_atom = t_spec.get("atom") if isinstance(t_spec, dict) else None
+        h_atom = h_spec.get("atom") if isinstance(h_spec, dict) else None
+        t_pt = resolve_arrow_pt(atom_pos, t_spec, s)
+        h_pt = resolve_arrow_pt(atom_pos, h_spec, s)
+        ang = float(arr["angle"])
+        pts = sample_arc_points(t_pt, h_pt, ang, n_samples=40)
+        label = f"{kind}#{idx+1} ({t_atom or '?'}->{h_atom or '?'})"
+        sampled_arcs.append((label, pts, t_atom, h_atom))
+
+        # Check 4: Endpoint target fidelity
+        max_off = 5.5 * s
+        for role, akey, pt in (("tail", t_atom, t_pt), ("head", h_atom, h_pt)):
+            if akey and akey in atom_pos:
+                ax, ay = atom_pos[akey][0] * s, atom_pos[akey][1] * s
+                d_ep = math.hypot(pt[0] - ax, pt[1] - ay)
+                if d_ep > max_off:
+                    warnings.append({
+                        "type": "target_drift",
+                        "arrow": label,
+                        "role": role,
+                        "atom": akey,
+                        "dist_pt": round(d_ep, 2),
+                        "limit_pt": round(max_off, 2),
+                        "message": f"{label} {role} is {d_ep:.2f} pt from {akey} (limit {max_off:.2f} pt); verify target clarity",
+                    })
+
+        # Check 1: Arc vs chemical bonds
+        # Interior points [4..35] (10%-90%) always checked; for non-incident bonds check [1..38]
+        min_bond_d = 999.0
+        worst_bond = None
+        for bs in bond_segs:
+            is_incident = (bs["b"] in (t_atom, h_atom) or bs["e"] in (t_atom, h_atom))
+            sub_pts = pts[4:-4] if is_incident else pts[1:-1]
+            d_min = min(_point_to_segment_dist(px, py, bs["q1"][0], bs["q1"][1], bs["q2"][0], bs["q2"][1]) for px, py in sub_pts)
+            if d_min < min_bond_d:
+                min_bond_d = d_min
+                worst_bond = bs["name"]
+            if d_min < bs["min_req"]:
+                collisions.append({
+                    "type": "bond_collision",
+                    "arrow": label,
+                    "bond": bs["name"],
+                    "dist_pt": round(d_min, 2),
+                    "required_pt": bs["min_req"],
+                    "message": f"{label} collides with bond {bs['name']}: min_dist={d_min:.2f} pt < {bs['min_req']:.1f} pt",
+                })
+
+        # Check 2: Arc vs heteroatom text bounding boxes
+        min_lbl_d = 999.0
+        for lb in label_boxes:
+            if lb["key"] == t_atom:
+                sub_pts = pts[6:]
+            elif lb["key"] == h_atom:
+                sub_pts = pts[:-6]
+            else:
+                sub_pts = pts[2:-2]
+            if not sub_pts:
+                continue
+            r = lb["rect"]
+            d_min = min(_point_to_rect_dist(px, py, r[0], r[1], r[2], r[3]) for px, py in sub_pts)
+            if d_min < min_lbl_d:
+                min_lbl_d = d_min
+            if d_min < 1.8:
+                collisions.append({
+                    "type": "label_collision",
+                    "arrow": label,
+                    "atom": f"{lb['key']}({lb['label']})",
+                    "dist_pt": round(d_min, 2),
+                    "required_pt": 1.8,
+                    "message": f"{label} overlaps heteroatom label {lb['key']}({lb['label']}): min_dist={d_min:.2f} pt < 1.8 pt",
+                })
+
+        arrow_summaries.append({
+            "arrow": label,
+            "angle": ang,
+            "min_bond_dist_pt": round(min_bond_d, 2) if min_bond_d < 900 else None,
+            "nearest_bond": worst_bond,
+            "min_label_dist_pt": round(min_lbl_d, 2) if min_lbl_d < 900 else None,
+        })
+
+    # Check 3: Arrow vs Arrow crossing or mid-body overlap
+    for i in range(len(sampled_arcs)):
+        lbl_i, pts_i, _, _ = sampled_arcs[i]
+        body_i = pts_i[4:-4]
+        for j in range(i + 1, len(sampled_arcs)):
+            lbl_j, pts_j, _, _ = sampled_arcs[j]
+            body_j = pts_j[4:-4]
+            crossed = False
+            for a in range(len(body_i) - 1):
+                for b in range(len(body_j) - 1):
+                    if _segments_intersect(body_i[a], body_i[a + 1], body_j[b], body_j[b + 1]):
+                        crossed = True
+                        break
+                if crossed:
+                    break
+            d_pair = min(math.hypot(p[0] - q[0], p[1] - q[1]) for p in body_i for q in body_j)
+            if crossed or d_pair < 1.5:
+                collisions.append({
+                    "type": "arrow_crossing" if crossed else "arrow_overlap",
+                    "arrow": f"{lbl_i} vs {lbl_j}",
+                    "dist_pt": 0.0 if crossed else round(d_pair, 2),
+                    "required_pt": 1.5,
+                    "message": f"{lbl_i} {'crosses' if crossed else 'overlaps'} {lbl_j} (min_dist={0.0 if crossed else d_pair:.2f} pt)",
+                })
+
+    return {
+        "ok": len(collisions) == 0,
+        "panel4_scale": s,
+        "arrow_count": len(all_arrows),
+        "collisions": collisions,
+        "warnings": warnings,
+        "arrows": arrow_summaries,
+    }
+
+
+def compute_panel4_bounds(struct_cfg, scale=1.0):
+    """Compute local (min_x, max_x, min_y, max_y, cap_dy) for Panel 4 (corr_2d)."""
+    atoms = struct_cfg["atoms"]
+    atom_pos = {a["key"]: (float(a["x"]), float(a["y"])) for a in atoms}
+    xs_b, ys_b = [], []
+    for a in atoms:
+        ax, ay = float(a["x"]) * scale, float(a["y"]) * scale
+        rect = _hetero_label_rect(a, scale)
+        if rect is not None:
+            xs_b.extend([rect[0], rect[2]])
+            ys_b.extend([rect[1], rect[3]])
+        else:
+            xs_b.append(ax)
+            ys_b.append(ay)
+    for key in ("hmbc_arrows", "noesy_arrows"):
+        for arr in struct_cfg.get(key, []):
+            t_pt = resolve_arrow_pt(atom_pos, arr["tail"], scale)
+            h_pt = resolve_arrow_pt(atom_pos, arr["head"], scale)
+            for px, py in sample_arc_points(t_pt, h_pt, float(arr["angle"]), n_samples=24):
+                xs_b.append(px)
+                ys_b.append(py)
+    max_atom_y = max(float(a["y"]) * scale for a in atoms)
+    base_cap_dy = float(struct_cfg.get("caption_offset_y", max(float(a["y"]) for a in atoms) + 18.0)) * scale
+    max_content_y = max(ys_b) if ys_b else max_atom_y
+    cap_dy = max(base_cap_dy, max_content_y + 16.0)
+    return min(xs_b), max(xs_b), min(ys_b), max(ys_b), cap_dy
 
 
 def nearest_atom_key(atoms, x, y, carbons_only=False):
@@ -417,8 +695,8 @@ def build_fragment_xml(idg, zgen, struct_cfg, comp_label, ox, oy, mode, scale_ov
 
     if mode == "corr_2d":
         for arr in struct_cfg.get("hmbc_arrows", []):
-            t_loc = resolve_pt(atom_pos, arr["tail"])
-            h_loc = resolve_pt(atom_pos, arr["head"])
+            t_loc = resolve_arrow_pt(atom_pos, arr["tail"], scale)
+            h_loc = resolve_arrow_pt(atom_pos, arr["head"], scale)
             ang = float(arr["angle"])
             arc = compute_arc_params((ox + t_loc[0], oy + t_loc[1]), (ox + h_loc[0], oy + h_loc[1]), ang)
             aid = idg.next(); az = zgen.next()
@@ -433,8 +711,8 @@ def build_fragment_xml(idg, zgen, struct_cfg, comp_label, ox, oy, mode, scale_ov
                 f'MinorAxisEnd3D="{minx:.2f} {miny:.2f} 0"/>'
             )
         for arr in struct_cfg.get("noesy_arrows", []):
-            t_loc = resolve_pt(atom_pos, arr["tail"])
-            h_loc = resolve_pt(atom_pos, arr["head"])
+            t_loc = resolve_arrow_pt(atom_pos, arr["tail"], scale)
+            h_loc = resolve_arrow_pt(atom_pos, arr["head"], scale)
             ang = float(arr["angle"])
             arc = compute_arc_params((ox + t_loc[0], oy + t_loc[1]), (ox + h_loc[0], oy + h_loc[1]), ang)
             aid = idg.next(); az = zgen.next()
@@ -452,6 +730,8 @@ def build_fragment_xml(idg, zgen, struct_cfg, comp_label, ox, oy, mode, scale_ov
     cap_dx = float(struct_cfg.get("caption_offset_x", 0.0)) * scale
     if mode == "black_num_shifts":
         _, _, _, _, cap_dy = compute_panel5_bounds(struct_cfg, scale)
+    elif mode == "corr_2d" and abs(scale - 1.0) > 1e-6:
+        _, _, _, _, cap_dy = compute_panel4_bounds(struct_cfg, scale)
     else:
         cap_dy = float(struct_cfg.get("caption_offset_y", max(float(a["y"]) for a in atoms) + 18.0))
 
@@ -757,13 +1037,13 @@ def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode, scale_over
 
     if mode == "corr_2d":
         for arr in struct_cfg.get("hmbc_arrows", []):
-            t = resolve_pt(atom_pos, arr["tail"])
-            h = resolve_pt(atom_pos, arr["head"])
+            t = resolve_arrow_pt(atom_pos, arr["tail"], scale)
+            h = resolve_arrow_pt(atom_pos, arr["head"], scale)
             draw_curved_arrow(page, (ox + t[0], oy + t[1]), (ox + h[0], oy + h[1]),
                               float(arr["angle"]), color=(0.0, 0.0, 1.0), lw=0.65)
         for arr in struct_cfg.get("noesy_arrows", []):
-            t = resolve_pt(atom_pos, arr["tail"])
-            h = resolve_pt(atom_pos, arr["head"])
+            t = resolve_arrow_pt(atom_pos, arr["tail"], scale)
+            h = resolve_arrow_pt(atom_pos, arr["head"], scale)
             draw_curved_arrow(page, (ox + t[0], oy + t[1]), (ox + h[0], oy + h[1]),
                               float(arr["angle"]), color=(1.0, 0.0, 1.0), lw=0.65,
                               dashed=True, double_head=True)
@@ -771,6 +1051,8 @@ def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode, scale_over
     cap_dx = float(struct_cfg.get("caption_offset_x", 0.0)) * scale
     if mode == "black_num_shifts":
         _, _, _, _, cap_dy = compute_panel5_bounds(struct_cfg, scale)
+    elif mode == "corr_2d" and abs(scale - 1.0) > 1e-6:
+        _, _, _, _, cap_dy = compute_panel4_bounds(struct_cfg, scale)
     else:
         cap_dy = float(struct_cfg.get("caption_offset_y", max(float(a["y"]) for a in atoms) + 18.0))
     w_lbl = FONT_ARIAL_BD.text_length(comp_label, fontsize=10.0)
@@ -843,7 +1125,23 @@ def build_from_config(cfg, out_cdxml_path, out_fig_dir):
     has_hmbc = len(struct_cfg.get("hmbc_arrows", [])) > 0
     noesy_label = struct_cfg.get("noesy_label") if len(struct_cfg.get("noesy_arrows", [])) > 0 else None
     has_shifts = len(get_panel5_shifts(struct_cfg)[0]) > 0
+    panel4_scale = get_panel_scale(struct_cfg, "corr_2d")
     panel5_scale = get_panel_scale(struct_cfg, "black_num_shifts")
+
+    # Run automated pure-geometry Panel 4 arrow clearance & target-fidelity audit
+    p4_audit = audit_2d_arrow_clearances(struct_cfg, scale=panel4_scale)
+    audit_path = os.path.join(out_fig_dir, "panel4_clearance_audit.json")
+    with open(audit_path, "w", encoding="utf-8") as af:
+        json.dump(p4_audit, af, ensure_ascii=False, indent=2)
+    if p4_audit["collisions"]:
+        print(f"[PANEL 4 COLLISION ALERT] {len(p4_audit['collisions'])} collision(s) detected at panel4_scale={panel4_scale}:")
+        for c in p4_audit["collisions"]:
+            print(f"  - {c['message']}")
+        print("  -> Fix arrow routing (prefer open-bay concave side) or increase structure.panel4_scale (e.g. 1.20-1.35).")
+    else:
+        print(f"Panel 4 geometry clearance audit OK (arrows={p4_audit['arrow_count']}, panel4_scale={panel4_scale}, collisions=0, warnings={len(p4_audit['warnings'])}).")
+    for w in p4_audit["warnings"]:
+        print(f"  [PANEL 4 WARN] {w['message']}")
 
     xs = [float(a["x"]) for a in struct_cfg["atoms"]]
     ys = [float(a["y"]) for a in struct_cfg["atoms"]]
@@ -852,16 +1150,25 @@ def build_from_config(cfg, out_cdxml_path, out_fig_dir):
 
     col_gap = max(165.0, mol_w + 95.0)
     row_gap = max(145.0, mol_h + 85.0)
+    base_cap_dy = float(struct_cfg.get("caption_offset_y", max(ys) + 18.0))
     p1 = (115.0, 95.0)
     p2 = (115.0 + col_gap, 95.0)
     p3 = (115.0, 95.0 + row_gap)
-    p4 = (115.0 + col_gap, 95.0 + row_gap)
-    leg_x = p4[0] + max(xs) + 32.0
+
+    # Row 2 Right: Panel 4 (auto-sized for optional panel4_scale >= 1.0 so it never overlaps Panel 2, Panel 3, or legend)
+    p4_min_x, p4_max_x, p4_min_y, p4_max_y, p4_cap_dy = compute_panel4_bounds(struct_cfg, panel4_scale)
+    row1_bottom = p2[1] + max(max(ys) + 28.0, base_cap_dy + 12.0)
+    p4_x = max(115.0 + col_gap, p3[0] + max(xs) + 48.0 - p4_min_x)
+    p4_y = max(95.0 + row_gap, row1_bottom + 28.0 - p4_min_y)
+    p4 = (p4_x, p4_y)
+    leg_x = p4[0] + max(max(xs) * panel4_scale + 32.0, p4_max_x + 26.0)
     leg_y = p4[1] - 8.0
 
     # Row 3: Panel 5 (independently scaled by panel5_scale, default 1.50x -> 21.60 pt bonds)
-    base_cap_dy = float(struct_cfg.get("caption_offset_y", max(ys) + 18.0))
-    row2_bottom = p4[1] + max(max(ys) + 28.0, base_cap_dy + 12.0)
+    row2_bottom = max(
+        p3[1] + max(max(ys) + 28.0, base_cap_dy + 12.0),
+        p4[1] + max(p4_max_y + 24.0, p4_cap_dy + 12.0),
+    )
     if has_shifts:
         p5_min_x, p5_max_x, p5_min_y, p5_max_y, p5_cap_dy = compute_panel5_bounds(struct_cfg, panel5_scale)
         p5_x = max(55.0 - p5_min_x, 115.0 + (min(xs) - p5_min_x) * 0.35)
@@ -870,7 +1177,7 @@ def build_from_config(cfg, out_cdxml_path, out_fig_dir):
         sleg_x = p5_x + p5_max_x + 30.0
         sleg_y = p5_y + (p5_min_y + p5_max_y) / 2.0 - 8.0
     else:
-        p5 = (120.0, 95.0 + 2.0 * row_gap + 16.0)
+        p5 = (120.0, max(row2_bottom + 34.0, 95.0 + 2.0 * row_gap + 16.0))
         p5_cap_dy = base_cap_dy
         sleg_x, sleg_y = p5[0] + max(xs) + 48.0, p5[1] - 4.0
 
@@ -888,7 +1195,7 @@ def build_from_config(cfg, out_cdxml_path, out_fig_dir):
         body.append(build_shift_legend_xml(idg, zgen, sleg_x, sleg_y))
 
     sheet_w = max(480.0, leg_x + 92.0, (sleg_x + 92.0) if has_shifts else 0.0)
-    sheet_h = max(340.0, (p5[1] + p5_cap_dy + 34.0) if has_shifts else (p4[1] + max(ys) + 75.0))
+    sheet_h = max(340.0, (p5[1] + p5_cap_dy + 34.0) if has_shifts else (row2_bottom + 40.0))
     page_w = max(540, int(math.ceil(sheet_w)))
     page_h = max(720, int(math.ceil(sheet_h)))
     cdxml_str = make_cdxml_header(
@@ -931,15 +1238,17 @@ def build_from_config(cfg, out_cdxml_path, out_fig_dir):
     sz1 = auto_crop_png(raw_r, fig_num_p)
     os.remove(raw_r)
 
-    # Render standalone 600-dpi 2D correlation diagram + legend (Panel 4 -> Word)
-    cw2 = max(230.0, mol_w + 175.0)
-    ch2 = max(145.0, mol_h + 95.0)
-    ox2 = 45.0 - min(xs)
-    oy2 = ch2 / 2.0 - (min(ys) + max(ys)) / 2.0 - 6.0
+    # Render standalone 600-dpi 2D correlation diagram + legend (Panel 4 -> Word, auto-sized for panel4_scale)
+    p4_w = p4_max_x - p4_min_x
+    p4_h = max(p4_max_y, p4_cap_dy + 6.0) - p4_min_y
+    cw2 = max(230.0, p4_w + 175.0)
+    ch2 = max(145.0, p4_h + 70.0)
+    ox2 = 40.0 - p4_min_x
+    oy2 = 34.0 - p4_min_y
     doc_c = fitz.open()
     pg_c = doc_c.new_page(width=cw2, height=ch2)
     draw_structure_vector(pg_c, struct_cfg, comp_label, ox2, oy2, "corr_2d")
-    draw_legend_vector(pg_c, ox2 + max(xs) + 32.0, oy2 - 8.0, has_cosy, has_hmbc, noesy_label)
+    draw_legend_vector(pg_c, ox2 + max(max(xs) * panel4_scale + 32.0, p4_max_x + 26.0), oy2 - 8.0, has_cosy, has_hmbc, noesy_label)
     raw_c = os.path.join(out_fig_dir, "_raw_2d_corr.png")
     pg_c.get_pixmap(dpi=600, alpha=False).save(raw_c)
     doc_c.close()
@@ -948,7 +1257,7 @@ def build_from_config(cfg, out_cdxml_path, out_fig_dir):
     os.remove(raw_c)
 
     print(f"Wrote CDXML ({'5-panel' if has_shifts else '4-panel'}): {out_cdxml_path}")
-    print(f"Wrote 600dpi figures: fig_numbered_colored={sz1}, fig_2d_corr={sz2}, preview={prev_p}")
+    print(f"Wrote 600dpi figures: fig_numbered_colored={sz1}, fig_2d_corr={sz2}, preview={prev_p}, p4_audit={audit_path}")
 
 
 def main():

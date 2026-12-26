@@ -78,12 +78,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--delivery-dir", required=True, help="Path to <Name>-SI样式 directory")
     ap.add_argument("--qa-out-dir", required=True, help="Scratch directory to store QA preview renders")
+    ap.add_argument("--fig-dir", help="Optional directory containing fig_2d_corr.png, fig_numbered_colored.png, and panel4_clearance_audit.json")
     ap.add_argument("--orig-hashes-json", help="Optional audit_inputs JSON containing original_sha256")
     ap.add_argument("--allow-plan-b-clip", action="store_true", help="Acknowledge user-approved Plan B single-peak trace clipping")
     args = ap.parse_args()
 
     ddir = os.path.abspath(args.delivery_dir)
     qdir = os.path.abspath(args.qa_out_dir)
+    fdir = os.path.abspath(args.fig_dir) if args.fig_dir else None
     os.makedirs(qdir, exist_ok=True)
 
     issues = []
@@ -132,6 +134,35 @@ def main():
     dims_2d, alerts_2d = audit_2d_png_dimensions(ddir, allow_plan_b=args.allow_plan_b_clip)
     report["checks"]["2d_png_dimensions"] = dims_2d
     issues.extend(alerts_2d)
+
+    # 4b. Panel 4 2D correlation arrow geometric collision gate & mandatory 600-dpi close-up registration
+    search_dirs = [d for d in (fdir, ddir) if d and os.path.isdir(d)]
+    p4_audit_file = None
+    for sd in search_dirs:
+        cand = os.path.join(sd, "panel4_clearance_audit.json")
+        if os.path.isfile(cand):
+            p4_audit_file = cand
+            break
+    if p4_audit_file:
+        p4_data = json.load(open(p4_audit_file, encoding="utf-8"))
+        report["checks"]["panel4_clearance_audit"] = {
+            "path": p4_audit_file,
+            "ok": p4_data.get("ok", True),
+            "panel4_scale": p4_data.get("panel4_scale", 1.0),
+            "arrow_count": p4_data.get("arrow_count", 0),
+            "collision_count": len(p4_data.get("collisions", [])),
+            "warning_count": len(p4_data.get("warnings", [])),
+        }
+        for c in p4_data.get("collisions", []):
+            issues.append(f"Panel 4 2D arrow collision ({c.get('type', 'collision')}): {c.get('message', c)}")
+
+    for fig_name in ("fig_2d_corr.png", "fig_numbered_colored.png"):
+        for sd in search_dirs:
+            fp = os.path.join(sd, fig_name)
+            if os.path.isfile(fp):
+                if fp not in report["qa_renders"]:
+                    report["qa_renders"].append(fp)
+                break
 
     # 5. SI PDF font check & visual preview rendering (1H integral zoom + 2D top/left trace strip zooms!)
     pdfs = [f for f in files if f.lower().endswith(".pdf")]

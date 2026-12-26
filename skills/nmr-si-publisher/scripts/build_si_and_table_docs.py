@@ -235,10 +235,14 @@ def build_assignment_docx(cfg, fig_num_path, fig_2d_path, out_docx_path, mode_ov
     solvent = cfg["solvent"]
     h1_mhz = cfg.get("h1_mhz", 600)
     c13_mhz = cfg.get("c13_mhz", 150)
+    lit_solvent = cfg.get("literature_solvent") or solvent
+    lit_h1_mhz = cfg.get("literature_h1_mhz") or h1_mhz
+    lit_c13_mhz = cfg.get("literature_c13_mhz") or c13_mhz
     tbl_cfg = cfg["assignment_table"]
 
-    # Insert 600-dpi structures at identical physical scale (1.20x exact ACS bond length)
+    # Insert 600-dpi structures at coordinated physical scale (supports independent figure_scale_2d for panel4_scale > 1.0)
     scale = float(tbl_cfg.get("figure_scale", 1.20))
+    scale_2d = float(tbl_cfg.get("figure_scale_2d", scale))
     if fig_num_path and os.path.isfile(fig_num_path):
         w_px, _ = Image.open(fig_num_path).size
         w_cm = (w_px / 600.0) * 2.54 * scale
@@ -247,7 +251,7 @@ def build_assignment_docx(cfg, fig_num_path, fig_2d_path, out_docx_path, mode_ov
 
     if mode == "new_table1" and fig_2d_path and os.path.isfile(fig_2d_path):
         w_px2, _ = Image.open(fig_2d_path).size
-        w_cm2 = (w_px2 / 600.0) * 2.54 * scale
+        w_cm2 = (w_px2 / 600.0) * 2.54 * scale_2d
         p2 = clean_p(doc.add_paragraph(), WD_ALIGN_PARAGRAPH.CENTER, 4, 12)
         p2.add_run().add_picture(fig_2d_path, width=Cm(min(15.2, w_cm2)))
 
@@ -321,12 +325,15 @@ def build_assignment_docx(cfg, fig_num_path, fig_2d_path, out_docx_path, mode_ov
                 if val:
                     add_chem_text(p, str(val), 10.5)
     else:
-        # Optional Known Compound Table 2 (literature comparison)
+        # Optional Known Compound Table 2 (literature comparison — supports same or different solvent/MHz!)
         set_run_fonts(p_cap.add_run("Table 2."), 10.5, bold=True)
         set_run_fonts(p_cap.add_run(" Comparison of "), 10.5)
-        add_chem_text(p_cap, "<sup>1</sup>H and <sup>13</sup>C NMR (", 10.5)
-        add_solvent_runs(p_cap, solvent, 10.5)
-        set_run_fonts(p_cap.add_run(") data for "), 10.5)
+        if lit_solvent == solvent:
+            add_chem_text(p_cap, "<sup>1</sup>H and <sup>13</sup>C NMR (", 10.5)
+            add_solvent_runs(p_cap, solvent, 10.5)
+            set_run_fonts(p_cap.add_run(") data for "), 10.5)
+        else:
+            add_chem_text(p_cap, "<sup>1</sup>H and <sup>13</sup>C NMR data for ", 10.5)
         set_run_fonts(p_cap.add_run(comp_disp), 10.5)
         if comp_disp != comp_bold:
             set_run_fonts(p_cap.add_run(" ("), 10.5)
@@ -373,9 +380,11 @@ def build_assignment_docx(cfg, fig_num_path, fig_2d_path, out_docx_path, mode_ov
         set_raw_tc_borders(r1._tr.tc_lst[0], top=None, bottom=("single", 6, "000000"))
         set_run_fonts(clean_p(c_pos.paragraphs[0], WD_ALIGN_PARAGRAPH.LEFT, 0, 0, 1.1).add_run("Pos."), 10.5, bold=True)
 
-        # Group headers
-        for c_idx, grp_label, w_sum in ((1, "this study", col_dxa[1] + col_dxa[2]),
-                                        (3, "literature", col_dxa[3] + col_dxa[4])):
+        # Group headers (each group uses its own solvent: `solvent` for this study, `lit_solvent` for literature!)
+        for c_idx, grp_label, grp_solv, w_sum in (
+            (1, "this study", solvent, col_dxa[1] + col_dxa[2]),
+            (3, "literature", lit_solvent, col_dxa[3] + col_dxa[4]),
+        ):
             cell = r0.cells[c_idx]
             set_cell_width_dxa(cell, w_sum)
             cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
@@ -383,7 +392,7 @@ def build_assignment_docx(cfg, fig_num_path, fig_2d_path, out_docx_path, mode_ov
             set_cell_borders(cell, top=("single", 12, "000000"), bottom=("single", 6, "000000"))
             p = clean_p(cell.paragraphs[0], WD_ALIGN_PARAGRAPH.CENTER, 0, 0, 1.1)
             set_run_fonts(p.add_run(f"{comp_bold} in {grp_label} ("), 10.5, bold=True)
-            add_solvent_runs(p, solvent, 10.5, bold=True)
+            add_solvent_runs(p, grp_solv, 10.5, bold=True)
             set_run_fonts(p.add_run(")" + (f"{lit_ref}" if grp_label == "literature" else "")), 10.5, bold=True)
 
         # Sub-headers row 1
@@ -415,8 +424,15 @@ def build_assignment_docx(cfg, fig_num_path, fig_2d_path, out_docx_path, mode_ov
 
     # Footnote
     p_note = clean_p(doc.add_paragraph(), WD_ALIGN_PARAGRAPH.LEFT, 5, 0, 1.15)
-    add_chem_text(p_note, f"Recorded at {h1_mhz} MHz for <sup>1</sup>H NMR and {c13_mhz} MHz for <sup>13</sup>C NMR in ", 9.0)
-    add_solvent_runs(p_note, solvent, 9.0)
+    if mode != "new_table1" and (lit_solvent != solvent or lit_h1_mhz != h1_mhz or lit_c13_mhz != c13_mhz):
+        lit_ref_fn = cfg.get("literature_ref", "[1]")
+        add_chem_text(p_note, f"Recorded in this study at {h1_mhz} MHz for <sup>1</sup>H NMR and {c13_mhz} MHz for <sup>13</sup>C NMR in ", 9.0)
+        add_solvent_runs(p_note, solvent, 9.0)
+        add_chem_text(p_note, f"; literature data{lit_ref_fn} recorded at {lit_h1_mhz} MHz for <sup>1</sup>H NMR and {lit_c13_mhz} MHz for <sup>13</sup>C NMR in ", 9.0)
+        add_solvent_runs(p_note, lit_solvent, 9.0)
+    else:
+        add_chem_text(p_note, f"Recorded at {h1_mhz} MHz for <sup>1</sup>H NMR and {c13_mhz} MHz for <sup>13</sup>C NMR in ", 9.0)
+        add_solvent_runs(p_note, solvent, 9.0)
     extra_fn = tbl_cfg.get("footnote", "")
     set_run_fonts(p_note.add_run("."), 9.0)
     if extra_fn:

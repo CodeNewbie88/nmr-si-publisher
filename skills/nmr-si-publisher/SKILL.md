@@ -22,7 +22,7 @@ End-to-end, silent-mode workflow that transforms raw NMR data + a preliminary `.
 3. **Self-Contained Delivery Directory**: Put ALL final deliverables inside a single newly created subfolder next to the input `.mnova`, named `<OriginalMnovaBasename>-SI样式/`. Leave the original parent directory completely clean with zero extra loose files.
 4. **Single Structure File Rule**: Deliver exactly ONE consolidated `.cdxml` file inside `<Name>-SI样式/` containing all required structure versions (no duplicate `.cdx` files in the delivery folder).
 5. **Scientific Zero-Fabrication Gate**: If chemical shifts, integrations, carbon counts, or 2D correlations conflict between the structure and raw spectra, **STOP immediately** and report the exact discrepancies to the user. Never fabricate shifts or silently alter chemical assignments.
-6. **Mandatory Visual QA Before Delivery**: Never declare completion based solely on exit codes. Render and visually inspect every SI PDF page, a zoomed crop of the 1H baseline/integral zone, 250-dpi 2D top/left trace strips, the 5-panel ChemDraw preview, and the rendered assignment Word document.
+6. **Mandatory Visual QA Before Delivery**: Never declare completion based solely on exit codes. Render and visually inspect every SI PDF page, a zoomed crop of the 1H baseline/integral zone, 250-dpi 2D top/left trace strips, the 5-panel ChemDraw preview, standalone **600 dpi close-ups `fig_2d_corr.png` and `fig_numbered_colored.png` at high resolution**, and the rendered assignment Word document.
 
 ---
 
@@ -104,7 +104,7 @@ Run [scripts/build_cdxml_and_figs.py](./scripts/build_cdxml_and_figs.py) using t
   1. Pure black unnumbered (for SI spectra, `14.40 pt`)
   2. Pure black carbon-numbered (for backup/future use, `14.40 pt`)
   3. Heteroatom colored-bold numbered (`O` red bold, `N` blue bold, `S`/`Cl`/`Br`/`F`/`I`/`P` distinct readable bold colors — see [references/cdxml_and_word_spec.md](./references/cdxml_and_word_spec.md), `14.40 pt`)
-  4. 2D key correlation diagram (red bold `COSY` bonds, blue curved `HMBC` arrows, optional magenta dashed double-headed `NOESY`/`ROESY` arrows, and matching legend using non-chemical graphic lines so ChemDraw shows zero chemistry-warning boxes, `14.40 pt`)
+  4. 2D key correlation diagram (red bold `COSY` bonds, blue curved `HMBC` arrows routed via open-bay concave side first, optional magenta dashed double-headed `NOESY`/`ROESY` arrows, and warning-free legend; supports optional `panel4_scale = 1.15–1.35` on compact skeletons and runs automated pure-geometry arc/bond/label/crossing collision pre-check writing `panel4_clearance_audit.json`)
   5. Pure black carbon-numbered structure **with chemical shift annotations** next to corresponding atoms — **independently enlarged by `panel5_scale` (default `1.50` -> `21.60 pt` bonds, 2.25× local area around each atom)** so multi-character `13C` shifts and stacked `1H` shifts never crowd or collide: carbon numbers at `Arial 6.5 pt` anchored tightly to their nearest carbon vertex (`~1.125×` local offset), **13C shifts in black** (`color="0"`, 1 decimal) and **1H shifts in blue** (`color="8"`, 2 decimals) at default `Arial 7.0 pt` (`InterpretChemically="no"`, with optional `panel5_shift_annotations` override), accompanied by a compact `13C shift (ppm)` / `1H shift (ppm)` color key and auto-adjusted Row 3 / page bounds.
 - Vector-renders crisp 600 dpi PNGs of panels 3 and 4 for embedding into the assignment Word document, plus a 300 dpi 5-panel QA preview (`preview_cdxml_5panel.png`).
 
@@ -140,6 +140,7 @@ Run [scripts/qa_verify_outputs.py](./scripts/qa_verify_outputs.py), then perform
    - Original files SHA-256 unchanged; all required deliverables present and non-empty; exactly ONE `.cdxml` and ZERO `.cdx` in `<Name>-SI样式/`.
    - PDF embedded font sizes verified (`peaks ~8.2–8.8 pt`, `integrals ~8.0–8.6 pt`, `axes ~5.6–6.3 pt`), zero garbled glyphs.
    - **2D PNG Dimension Consistency & Clipping Anomaly Check**: Compare trimmed pixel widths and heights of all 600-dpi 2D PNGs (`单张高清谱图/Figure_S*_<2D>.png`). Any single 2D image significantly wider/taller than sibling 2D spectra on the same canvas (deviation `> 25 px`) automatically raises a **2D trace-clipping alert**.
+   - **Panel 4 2D Arrow Geometric Clearance Gate**: `qa_verify_outputs.py` reads `panel4_clearance_audit.json` (pass `--fig-dir` when figures live in scratch) and blocks `ok: true` if ANY HMBC/NOESY arrow collides with a chemical bond (`< 1.8 pt` single / `< 2.4 pt` COSY or double), overlaps a heteroatom label (`< 1.8 pt`), or crosses another arrow (`< 1.5 pt`).
    - Word XML compliance audit = `0` violations across both `.docx` files.
    - `.cdxml` XML well-formedness verified.
    - Numerical parity: every `δC`/`δH` in Table 1/2 matches `.mnova` peaks and ChemDraw annotations.
@@ -150,7 +151,11 @@ Run [scripts/qa_verify_outputs.py](./scripts/qa_verify_outputs.py), then perform
      a. Strong singlets and solvent multiplets (e.g., DMSO-*d*6 septet) end in sharp natural tips with zero flat-top clipping (Plan A) or only explicitly approved clipping (Plan B).
      b. Target weak multiplets (e.g., diastereotopic CH2 multiplets flanking intense singlets) remain visibly resolved rather than flattened into a straight line.
      c. Embedded structure & bold compound label remain cleanly inside 2D whitespace with zero contact against widened `0.20–0.22` trace baselines, cross-peaks, or axes.
-   - Inspect `preview_cdxml_5panel.png` to verify carbon numbers, heteroatom colors, double-bond orientation, zero arrow-over-text collisions, and Panel 5 chemical shift placements (black 13C / blue 1H shifts cleanly separated from carbon numbers and bonds, matching Table 1/2 values 100%).
+   - Inspect `preview_cdxml_5panel.png` AND **separately open standalone 600 dpi `fig_2d_corr.png` and `fig_numbered_colored.png` with `read_file(MediaResolution="high")`** to audit every single COSY bond and HMBC/NOESY arrow at close range. **MUST reject and re-route (or enable `panel4_scale = 1.20–1.35`, up to 3 rounds) if ANY of the 4 zero-tolerance defects appear**:
+     1. Mispointed arrow or excessive distance from target atom;
+     2. Arrow arc overlapping, crossing, or grazing any bond (including red bold COSY) or heteroatom letter;
+     3. Crossing arrows or colliding arrowheads;
+     4. Overly compact/crowded skeleton degrading publication aesthetics.
    - Inspect the rendered page(s) of `<Name>-信号归属.docx` to confirm single-line table headers, crisp three-line borders, and balanced figure sizing.
 3. **Failure Routing**:
    - **Layout / visual / XML defect** -> Adjust parameters automatically, regenerate, and re-run Stage 5 (up to 3 iterations) until 100% pass.

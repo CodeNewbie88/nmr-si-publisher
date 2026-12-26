@@ -29,9 +29,9 @@ Formatting NMR Supporting Information for *Journal of Natural Products*, *Organi
 | **Zero-Clipping 2D External Traces** | Auto-stages non-ASCII/Chinese paths to pure ASCII, cleanly re-imports raw 1D/2D data, removes stray `Predicted` pages, binds all 2D `setTrace` projections *before* 1D `setPeaks`, detects high dynamic range (`> 20:1`), and natively supports Plan A (linear zero-clipping, `traces = 0.20–0.22`) and Plan B (`trace_c13_scale_peaks` + `trace_h1_anchor_peak`). |
 | **Publication 1D Layout & Anti-Overlap** | Calibrates font sizes to ACS SI 100% zoom (`~8.5 pt` peaks/integrals, `~6.0 pt` axes), keeps 1H integral brackets cleanly **below** baseline, and applies non-destructive off-screen headroom expansion (raw data 100% bitwise unmodified). |
 | **Spectroscopic Artifact Filtering** | Automatically checks shift/integral consistency and filters out `1JCH` breakthrough satellite doublets and F1 folding artifacts before compiling HMBC correlations. |
-| **Single 5-Panel ACS 1996 `.cdxml`** | Generates one clean `.cdxml` containing: (1) black unnumbered, (2) black numbered, (3) multi-heteroatom colored-bold numbered, (4) 2D COSY/HMBC/NOESY correlation diagram + legend (all strictly `14.40 pt`), and (5) independently enlarged (`1.50×`, `21.60 pt`) numbered shift-annotated structure (black 13C / blue 1H, zero crowding). |
-| **Academic Three-Line Word Tables** | Outputs XML-audited `.docx` files (`Times New Roman` + `SimSun`, zero soft breaks, zero outline levels, zero paragraph black squares) supporting both **Table 1** (new compound, dynamic 4/5/6 columns) and **Table 2** (optional known-compound literature comparison). |
-| **Programmatic + Multimodal Visual QA** | Audits PDF font pt sizes, 600-dpi 2D PNG dimension anomalies (clipping detection), Word XML rules, original-file SHA-256 integrity, and forces visual inspection of 250-dpi zoomed 1H integral strips and 2D top/left trace strips. |
+| **Single 5-Panel ACS 1996 `.cdxml`** | Generates one clean `.cdxml` containing: (1) black unnumbered, (2) black numbered, (3) multi-heteroatom colored-bold numbered (`14.40 pt`), (4) 2D COSY/HMBC/NOESY correlation diagram with automated arc/bond/label collision pre-check & optional `panel4_scale` (`1.15–1.35`), and (5) independently enlarged (`1.50×`, `21.60 pt`) numbered shift-annotated structure (black 13C / blue 1H). |
+| **Academic Three-Line Word Tables** | Outputs XML-audited `.docx` files (`Times New Roman` + `SimSun`, zero soft breaks, zero outline levels, zero paragraph black squares) supporting both **Table 1** (new compound, dynamic 4/5/6 columns) and **Table 2** (optional known-compound literature comparison, including cross-solvent / cross-MHz headers & footnotes). |
+| **Programmatic + Multimodal Visual QA** | Audits PDF font pt sizes, 600-dpi 2D PNG clipping anomalies, Panel 4 geometric arrow collisions (`panel4_clearance_audit.json`), Word XML rules, original-file SHA-256 integrity, and forces high-res visual inspection of 250-dpi 1H/2D trace strips plus standalone 600-dpi `fig_2d_corr.png` close-ups. |
 
 ---
 
@@ -243,7 +243,7 @@ If `nmr-si-publisher` saves you time in preparing Supporting Information for a p
   author       = {CodeWong},
   title        = {{nmr-si-publisher}: Publication-Grade Headless NMR Supporting Information and Structure-Assignment Agent Skill},
   year         = {2026},
-  version      = {1.2.0},
+  version      = {1.3.0},
   license      = {MIT},
   url          = {https://github.com/CodeNewbie88/nmr-si-publisher}
 }

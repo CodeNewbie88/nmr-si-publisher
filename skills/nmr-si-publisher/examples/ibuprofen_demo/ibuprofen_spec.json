@@ -62,11 +62,11 @@
     ],
     "hmbc_arrows": [
       {"tail": {"atom": "C3",  "dx":  2.4, "dy": -1.5}, "head": {"atom": "C1",  "dx":  2.2, "dy":  2.4}, "angle":  72.0},
-      {"tail": {"atom": "C3",  "dx": -2.2, "dy":  1.5}, "head": {"atom": "C4",  "dx":  0.5, "dy":  3.2}, "angle": -74.0},
+      {"tail": {"atom": "C3",  "dx": -2.2, "dy":  1.5}, "head": {"atom": "C4",  "dx":  3.6, "dy":  2.2}, "angle": -74.0},
       {"tail": {"atom": "C2",  "dx": -1.5, "dy": -2.5}, "head": {"atom": "C9",  "dx":  2.5, "dy": -1.5}, "angle":  75.0},
-      {"tail": {"atom": "C9",  "dx": -0.5, "dy": -4.2}, "head": {"atom": "C7",  "dx": -0.5, "dy": -4.2}, "angle":  92.0},
-      {"tail": {"atom": "C6",  "dx":  0.5, "dy":  4.2}, "head": {"atom": "C4",  "dx":  0.5, "dy":  4.2}, "angle":  92.0},
-      {"tail": {"atom": "C10", "dx":  1.2, "dy": -2.8}, "head": {"atom": "C8",  "dx": -2.6, "dy": -1.8}, "angle": -78.0},
+      {"tail": {"atom": "C9",  "dx": -1.2, "dy": -3.2}, "head": {"atom": "C7",  "dx": -2.2, "dy": -2.8}, "angle": 124.0},
+      {"tail": {"atom": "C6",  "dx":  1.2, "dy":  3.2}, "head": {"atom": "C4",  "dx":  0.4, "dy":  4.0}, "angle": 124.0},
+      {"tail": {"atom": "C10", "dx":  1.5, "dy":  2.8}, "head": {"atom": "C6",  "dx": -2.6, "dy":  1.4}, "angle":  76.0},
       {"tail": {"atom": "C10", "dx": -2.4, "dy": -1.5}, "head": {"atom": "C12", "dx":  0.0, "dy": -2.8}, "angle":  78.0},
       {"tail": {"atom": "C12", "dx":  0.8, "dy":  2.6}, "head": {"atom": "C13", "dx": -2.5, "dy":  0.8}, "angle":  78.0}
     ],
