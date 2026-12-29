@@ -366,6 +366,165 @@ def audit_1d_axis_edge_ticks(page, pno):
     return meta, issues
 
 
+def _find_small_rings_cdxml(node_ids, edges, max_size=6):
+    key_list = list(node_ids)
+    order_idx = {k: i for i, k in enumerate(key_list)}
+    adj = {k: [] for k in key_list}
+    adj_set = {k: set() for k in key_list}
+    for u, v in edges:
+        if u in adj and v in adj and u != v:
+            if v not in adj_set[u]:
+                adj[u].append(v); adj_set[u].add(v)
+            if u not in adj_set[v]:
+                adj[v].append(u); adj_set[v].add(u)
+    rings, seen = [], set()
+    for start in key_list:
+        si = order_idx[start]
+        stack = [(start, [start])]
+        while stack:
+            curr, path = stack.pop()
+            for nb in adj[curr]:
+                if nb == start and len(path) >= 3:
+                    key = frozenset(path)
+                    if key not in seen:
+                        k = len(path)
+                        has_chord = any(
+                            path[j] in adj_set[path[i]]
+                            for i in range(k)
+                            for j in range(i + 2, k)
+                            if not (i == 0 and j == k - 1)
+                        )
+                        if not has_chord:
+                            seen.add(key)
+                            rings.append(list(path))
+                elif nb not in path and len(path) < max_size and order_idx[nb] > si:
+                    stack.append((nb, path + [nb]))
+    rings.sort(key=len)
+    return rings
+
+
+def _point_in_polygon(px, py, poly):
+    n = len(poly)
+    if n < 3:
+        return False
+    inside = False
+    x1, y1 = poly[-1]
+    for x2, y2 in poly:
+        if ((y1 > py) != (y2 > py)) and (px < (x2 - x1) * (py - y1) / (y2 - y1 + 1e-18) + x1):
+            inside = not inside
+        x1, y1 = x2, y2
+    return inside
+
+
+def audit_cdxml_geometry(cdxml_path):
+    """Audit disk .cdxml geometry directly across all fragments:
+      1) Blocking: any 3-6 membered ring Order='2' bond carrying an outward DoublePosition
+         in ChemDraw Cartesian convention (screen_cross > 0 & 'Right', or screen_cross < 0 & 'Left').
+         Also warns on any explicit DoublePosition on a ring double bond (best practice: omit -> Auto).
+      2) Blocking: any standalone <t> carbon number or shift label whose center lies strictly
+         inside a 3-6 membered ring polygon."""
+    tree = ET.parse(cdxml_path)
+    root = tree.getroot()
+    page = root.find("page")
+    if page is None:
+        return {"ok": True, "fragments": 0, "outward_ring_double_bonds": [], "ring_double_pos_warnings": [], "labels_inside_ring": []}, []
+
+    frags = page.findall("fragment")
+    outward_bonds = []
+    ring_dpos_warns = []
+    all_ring_polys = []
+
+    for f_idx, frag in enumerate(frags):
+        nodes = {}
+        for n in frag.findall("n"):
+            if "id" in n.attrib and "p" in n.attrib:
+                parts = n.attrib["p"].strip().split()
+                nodes[n.attrib["id"]] = (float(parts[0]), float(parts[1]))
+        bonds = frag.findall("b")
+        edges = [(b.attrib.get("B"), b.attrib.get("E")) for b in bonds if "B" in b.attrib and "E" in b.attrib]
+        rings = _find_small_rings_cdxml(list(nodes.keys()), edges, max_size=6)
+        for r_idx, r in enumerate(rings):
+            all_ring_polys.append((f_idx + 1, r_idx, [nodes[k] for k in r]))
+
+        for b in bonds:
+            if b.attrib.get("Order") != "2":
+                continue
+            u, v = b.attrib.get("B"), b.attrib.get("E")
+            ring = next((r for r in rings if u in r and v in r), None)
+            if ring is None:
+                continue
+            dpos = b.attrib.get("DoublePosition")
+            if not dpos:
+                continue
+            p1, p2 = nodes[u], nodes[v]
+            rcx = sum(nodes[k][0] for k in ring) / len(ring)
+            rcy = sum(nodes[k][1] for k in ring) / len(ring)
+            dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+            screen_cross = dx * (rcy - p1[1]) - dy * (rcx - p1[0])
+            is_outward = (
+                (screen_cross > 0.0 and dpos == "Right")
+                or (screen_cross < 0.0 and dpos == "Left")
+            )
+            rec = {
+                "panel": f_idx + 1,
+                "bond_id": b.attrib.get("id", "?"),
+                "DoublePosition": dpos,
+                "screen_cross": round(screen_cross, 2),
+            }
+            if is_outward:
+                outward_bonds.append(rec)
+            else:
+                ring_dpos_warns.append(rec)
+
+    labels_in_ring = []
+    for t_el in page.findall("t"):
+        txt = "".join((s.text or "") for s in t_el.findall("s")).strip()
+        if not txt:
+            continue
+        if "BoundingBox" in t_el.attrib:
+            bb = [float(x) for x in t_el.attrib["BoundingBox"].strip().split()]
+            cx, cy = 0.5 * (bb[0] + bb[2]), 0.5 * (bb[1] + bb[3])
+        elif "p" in t_el.attrib:
+            pp = [float(x) for x in t_el.attrib["p"].strip().split()]
+            cx, cy = pp[0], pp[1] - 3.0
+        else:
+            continue
+        for panel_no, r_idx, poly in all_ring_polys:
+            if _point_in_polygon(cx, cy, poly):
+                labels_in_ring.append({
+                    "panel": panel_no,
+                    "ring_index": r_idx,
+                    "text": txt,
+                    "center": [round(cx, 2), round(cy, 2)],
+                })
+                break
+
+    issues = []
+    if outward_bonds:
+        sample = ", ".join(f"Panel {b['panel']} b#{b['bond_id']}({b['DoublePosition']})" for b in outward_bonds[:6])
+        issues.append(
+            f"CDXML ring double-bond direction error in {os.path.basename(cdxml_path)}: "
+            f"{len(outward_bonds)} 3-6 membered ring double bond(s) point OUTSIDE the ring in ChemDraw "
+            f"Cartesian coordinates ({sample}); omit DoublePosition (Auto) or run sync_cdxml_to_docx.py --fix-ring-double-pos."
+        )
+    if labels_in_ring:
+        sample = ", ".join(f"Panel {x['panel']} '{x['text']}'@{x['center']}" for x in labels_in_ring[:6])
+        issues.append(
+            f"CDXML ring-interior label violation in {os.path.basename(cdxml_path)}: "
+            f"{len(labels_in_ring)} carbon number/shift label(s) placed inside a 3-6 membered ring ({sample}); move outside ring."
+        )
+
+    meta = {
+        "ok": len(issues) == 0,
+        "fragments": len(frags),
+        "small_rings_total": len(all_ring_polys),
+        "outward_ring_double_bonds": outward_bonds,
+        "ring_double_pos_warnings": ring_dpos_warns,
+        "labels_inside_ring": labels_in_ring,
+    }
+    return meta, issues
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--delivery-dir", required=True, help="Path to <Name>-SI样式 directory")
@@ -393,12 +552,18 @@ def main():
         issues.append(f"Expected exactly 1 .cdxml file in delivery dir, found {len(cdxmls)}: {cdxmls}")
     if len(cdxs) != 0:
         issues.append(f"Found forbidden .cdx duplicate in delivery dir: {cdxs}")
+    cdxml_geom_audits = {}
     for fn in cdxmls:
+        cdxml_fp = os.path.join(ddir, fn)
         try:
-            ET.parse(os.path.join(ddir, fn))
+            ET.parse(cdxml_fp)
             report["checks"][f"xml_valid:{fn}"] = True
+            g_meta, g_issues = audit_cdxml_geometry(cdxml_fp)
+            cdxml_geom_audits[fn] = g_meta
+            issues.extend(g_issues)
         except Exception as exc:
             issues.append(f"Invalid CDXML {fn}: {exc}")
+    report["checks"]["cdxml_geometry_audits"] = cdxml_geom_audits
 
     # 2. Original file read-only SHA-256 verification
     if args.orig_hashes_json and os.path.isfile(args.orig_hashes_json):
@@ -447,6 +612,26 @@ def main():
         }
         for c in p4_data.get("collisions", []):
             issues.append(f"Panel 4 2D arrow collision ({c.get('type', 'collision')}): {c.get('message', c)}")
+
+    # 4c. Panels 2/3/5 label ring-exclusion, bond clearance, and heteroatom double-bond gate
+    lbl_audit_file = None
+    for sd in search_dirs:
+        cand = os.path.join(sd, "label_clearance_audit.json")
+        if os.path.isfile(cand):
+            lbl_audit_file = cand
+            break
+    if lbl_audit_file:
+        l_data = json.load(open(lbl_audit_file, encoding="utf-8"))
+        report["checks"]["label_clearance_audit"] = {
+            "path": lbl_audit_file,
+            "ok": l_data.get("ok", True),
+            "labels_inside_ring": l_data.get("labels_inside_ring", 0),
+            "label_bond_collisions": l_data.get("label_bond_collisions", 0),
+            "label_overlaps": l_data.get("label_overlaps", 0),
+            "hetero_double_bond_collisions": l_data.get("hetero_double_bond_collisions", 0),
+        }
+        for v in l_data.get("violations", []):
+            issues.append(f"CDXML label/heteroatom placement violation ({v.get('type', 'violation')}): {v.get('message', v)}")
 
     for fig_name in ("fig_2d_corr.png", "fig_numbered_colored.png"):
         for sd in search_dirs:

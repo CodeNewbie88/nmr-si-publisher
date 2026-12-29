@@ -22,9 +22,13 @@ All structures in `<Name>-结构式.cdxml` must use exact ACS Document 1996 para
 | Compound label (`1`, `2a`, etc.) | `Arial` `10` pt, bold (`face="1"`), centered underneath |
 | `ShowTerminalCarbonLabels` | `no` (never draw explicit terminal `CH3` unless stereochemically required) |
 
-### Geometry Normalization
+### Geometry Normalization & Hard Drawing Rules
 - Extract atom coordinates from the user's input `.cdx` / `.cdxml` and rescale uniformly so the median C–C/ring bond length equals exact `14.40 pt`.
 - Optionally de-tilt small accidental hand-drawing rotations (`< 2°`) so horizontal/vertical core bonds snap dead-straight while preserving the user's exact ring orientation and stereochemistry (wedged/hashed bonds!).
+- **Ring Double Bonds MUST Omit `DoublePosition` (`Auto`)**: ChemDraw CDXML defines `DoublePosition="Left"/"Right"` in Cartesian y-up coordinates (exact opposite of screen y-down!). Writing screen-based `DoublePosition="Right"` onto a 3–6 membered ring double bond causes ChemDraw 14/18/20/22+ to draw the pi-bond **outside** the ring. Always omit `DoublePosition` on all 3–6 membered ring double bonds so ChemDraw's native ring engine draws them cleanly inside; PyMuPDF vector rendering computes the ring centroid `(rcx, rcy)` and orients the offset line strictly inward (`cross = dx*(rcy - y1) - dy*(rcx - x1)`).
+- **Heteroatom Double-Bond Dual-Line Trimming**: On every double bond connected to an explicit heteroatom (`N`, `O`, `S`, `P`, etc., e.g. ring `C=N` or `C=O`), trim **both** the primary bond (`t = 5.6 pt`) and the offset secondary pi-bond (`st = max(t + 0.6, 2.0 * scale)`) across both normal rendering and `corr_2d` COSY bold-bond overlay branches so the secondary line never pierces the heteroatom letter.
+- **Strict Ring-Interior Label Exclusion (Panels 2, 3, and 5)**: Never place carbon numbers or chemical shift text inside 5- or 6-membered rings where they overlap ring double bonds. Place ring carbon numbers in exterior open corners or spacious inter-ring bays (e.g., central bay between fused/linked pyrone rings). Enforced automatically by `audit_label_placements()` (`label_clearance_audit.json`, requiring `>= 1.0 pt` label-to-bond clearance and `>= 0.8 pt` label-to-label/heteroatom clearance) and `audit_cdxml_geometry()` in `qa_verify_outputs.py`.
+- **Panel 5 Shift Avoidance Around Exterior Numbers**: Whenever ring carbon numbers are positioned outside the ring, verify that neighboring `13C`/`1H` shift annotations maintain `>= 0.8 pt` separation from both carbon numbers and bond lines with zero crowding.
 
 ## 2. Multi-Heteroatom Bold Color Table (Panel 3)
 
@@ -103,6 +107,9 @@ Given `Tail = (tx, ty)`, `Head = (hx, hy)`, chord length `L`, midpoint `M`, and 
   - Without NOESY/ROESY (most common): 5 columns (`Pos.`, `δC, type`, `δH, mult. (J in Hz)`, `COSY`, `HMBC`)
   - Without COSY & NOESY: 4 columns (`Pos.`, `δC, type`, `δH, mult. (J in Hz)`, `HMBC`)
 - **Table Footnote** (小五 `9.0 pt`, left-aligned below bottom rule): e.g., `Recorded at 600 MHz for 1H NMR and 150 MHz for 13C NMR in DMSO-d6.` (plus `a–b overlapping signals.` if superscript overlap letters are used).
+- **JNP Spectroscopic Reporting Conventions (Unobserved Exchangeable Protons & Exchange-Broadened Multiplets)**:
+  - **Unobserved exchangeable OH / NH protons** (e.g., 4-hydroxy-2-pyrone dimers in DMSO-*d*6 with trace water): Do NOT speculate in the table footnote that the group was "inferred from prior structure/MW". Instead, explicitly append a table row (`Pos. = 4/4'-OH | δC = — | δH = not observed^b | COSY = — | HMBC = —`) with an objective footnote (`^bExchangeable proton signal broadened into the baseline due to rapid chemical exchange in DMSO-d6.`), keeping the proton count consistent with the molecular formula while presenting HRESIMS, diagnostic quaternary carbon shifts, and monomer comparison evidence in the manuscript text.
+  - **Exchange-broadened multiplets with resolvable shoulders** (e.g., broadened `CH2` triplets): Verify shoulder spacing via second derivative / deconvolution of the raw Bruker `1r` spectrum before assigning multiplicity; when symmetrical shoulders match the adjacent proton coupling constant (e.g., `~7.3 Hz`), report `br t (7.3)` rather than flattening the signal to `br s`.
 
 ### Strict Word XML Hygiene (All `.docx` Outputs)
 - Fonts: English/numbers = `Times New Roman`, Chinese = `宋体` (`w:eastAsia="宋体"`).

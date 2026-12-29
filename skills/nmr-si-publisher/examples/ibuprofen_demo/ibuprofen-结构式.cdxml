@@ -89,11 +89,11 @@
   <b id="118" Z="28" B="104" E="103" BS="N"/>
   <b id="119" Z="29" B="103" E="105" BS="N"/>
   <b id="120" Z="30" B="105" E="106" BS="N"/>
-  <b id="121" Z="31" B="106" E="107" Order="2" DoublePosition="Right" BS="N"/>
+  <b id="121" Z="31" B="106" E="107" Order="2" BS="N"/>
   <b id="122" Z="32" B="107" E="108" BS="N"/>
-  <b id="123" Z="33" B="108" E="109" Order="2" DoublePosition="Right" BS="N"/>
+  <b id="123" Z="33" B="108" E="109" Order="2" BS="N"/>
   <b id="124" Z="34" B="109" E="110" BS="N"/>
-  <b id="125" Z="35" B="110" E="111" Order="2" DoublePosition="Right" BS="N"/>
+  <b id="125" Z="35" B="110" E="111" Order="2" BS="N"/>
   <b id="126" Z="36" B="111" E="106" BS="N"/>
   <b id="127" Z="37" B="109" E="112" BS="N"/>
   <b id="128" Z="38" B="112" E="113" BS="N"/>
@@ -122,11 +122,11 @@
   <b id="150" Z="60" B="136" E="135" BS="N"/>
   <b id="151" Z="61" B="135" E="137" BS="N"/>
   <b id="152" Z="62" B="137" E="138" BS="N"/>
-  <b id="153" Z="63" B="138" E="139" Order="2" DoublePosition="Right" BS="N"/>
+  <b id="153" Z="63" B="138" E="139" Order="2" BS="N"/>
   <b id="154" Z="64" B="139" E="140" BS="N"/>
-  <b id="155" Z="65" B="140" E="141" Order="2" DoublePosition="Right" BS="N"/>
+  <b id="155" Z="65" B="140" E="141" Order="2" BS="N"/>
   <b id="156" Z="66" B="141" E="142" BS="N"/>
-  <b id="157" Z="67" B="142" E="143" Order="2" DoublePosition="Right" BS="N"/>
+  <b id="157" Z="67" B="142" E="143" Order="2" BS="N"/>
   <b id="158" Z="68" B="143" E="138" BS="N"/>
   <b id="159" Z="69" B="141" E="144" BS="N"/>
   <b id="160" Z="70" B="144" E="145" BS="N"/>
@@ -144,7 +144,7 @@
 <t id="171" p="300.80 79.76" BoundingBox="300.80 74.36 304.40 81.26" Z="81" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.0" color="0">8</s></t>
 <t id="172" p="317.20 79.76" BoundingBox="317.20 74.36 320.80 81.26" Z="82" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.0" color="0">9</s></t>
 <t id="173" p="278.24 91.76" BoundingBox="278.24 86.36 284.96 93.26" Z="83" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.0" color="0">10</s></t>
-<t id="174" p="276.94 109.76" BoundingBox="276.94 104.36 283.66 111.26" Z="84" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.0" color="0">11</s></t>
+<t id="174" p="278.44 109.56" BoundingBox="278.44 104.16 285.16 111.06" Z="84" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.0" color="0">11</s></t>
 <t id="175" p="252.04 109.56" BoundingBox="252.04 104.16 258.76 111.06" Z="85" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.0" color="0">12</s></t>
 <t id="176" p="283.24 123.56" BoundingBox="283.24 118.16 289.96 125.06" Z="86" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.0" color="0">13</s></t>
 <t id="177" p="310.80 137.00" BoundingBox="290.80 128.00 330.80 139.50" Z="87" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="10" color="0" face="1">1</s></t>
@@ -168,11 +168,11 @@
   <b id="195" Z="105" B="181" E="180" BS="N"/>
   <b id="196" Z="106" B="180" E="182" BS="N"/>
   <b id="197" Z="107" B="182" E="183" BS="N"/>
-  <b id="198" Z="108" B="183" E="184" Order="2" DoublePosition="Right" BS="N"/>
+  <b id="198" Z="108" B="183" E="184" Order="2" BS="N"/>
   <b id="199" Z="109" B="184" E="185" BS="N"/>
-  <b id="200" Z="110" B="185" E="186" Order="2" DoublePosition="Right" BS="N"/>
+  <b id="200" Z="110" B="185" E="186" Order="2" BS="N"/>
   <b id="201" Z="111" B="186" E="187" BS="N"/>
-  <b id="202" Z="112" B="187" E="188" Order="2" DoublePosition="Right" BS="N"/>
+  <b id="202" Z="112" B="187" E="188" Order="2" BS="N"/>
   <b id="203" Z="113" B="188" E="183" BS="N"/>
   <b id="204" Z="114" B="186" E="189" BS="N"/>
   <b id="205" Z="115" B="189" E="190" BS="N"/>
@@ -190,7 +190,7 @@
 <t id="216" p="105.00 224.76" BoundingBox="105.00 219.36 108.60 226.26" Z="126" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.0" color="0">8</s></t>
 <t id="217" p="121.40 224.76" BoundingBox="121.40 219.36 125.00 226.26" Z="127" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.0" color="0">9</s></t>
 <t id="218" p="82.44 236.76" BoundingBox="82.44 231.36 89.16 238.26" Z="128" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.0" color="0">10</s></t>
-<t id="219" p="81.14 254.76" BoundingBox="81.14 249.36 87.86 256.26" Z="129" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.0" color="0">11</s></t>
+<t id="219" p="82.64 254.56" BoundingBox="82.64 249.16 89.36 256.06" Z="129" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.0" color="0">11</s></t>
 <t id="220" p="56.24 254.56" BoundingBox="56.24 249.16 62.96 256.06" Z="130" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.0" color="0">12</s></t>
 <t id="221" p="87.44 268.56" BoundingBox="87.44 263.16 94.16 270.06" Z="131" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.0" color="0">13</s></t>
 <t id="222" p="115.00 282.00" BoundingBox="95.00 273.00 135.00 284.50" Z="132" InterpretChemically="no" CaptionJustification="Center" Justification="Center" LineHeight="auto"><s font="3" size="10" color="0" face="1">1</s></t>
@@ -214,11 +214,11 @@
   <b id="240" Z="150" B="226" E="225" color="4" Display="Bold" BS="N"/>
   <b id="241" Z="151" B="225" E="227" color="4" Display="Bold" BS="N"/>
   <b id="242" Z="152" B="227" E="228" BS="N"/>
-  <b id="243" Z="153" B="228" E="229" Order="2" DoublePosition="Right" BS="N"/>
+  <b id="243" Z="153" B="228" E="229" Order="2" BS="N"/>
   <b id="244" Z="154" B="229" E="230" color="4" Display="Bold" BS="N"/>
-  <b id="245" Z="155" B="230" E="231" Order="2" DoublePosition="Right" BS="N"/>
+  <b id="245" Z="155" B="230" E="231" Order="2" BS="N"/>
   <b id="246" Z="156" B="231" E="232" BS="N"/>
-  <b id="247" Z="157" B="232" E="233" Order="2" DoublePosition="Right" color="4" Display="Bold" BS="N"/>
+  <b id="247" Z="157" B="232" E="233" Order="2" color="4" Display="Bold" BS="N"/>
   <b id="248" Z="158" B="233" E="228" BS="N"/>
   <b id="249" Z="159" B="231" E="234" BS="N"/>
   <b id="250" Z="160" B="234" E="235" color="4" Display="Bold" BS="N"/>
@@ -259,11 +259,11 @@
   <b id="284" Z="194" B="270" E="269" BS="N"/>
   <b id="285" Z="195" B="269" E="271" BS="N"/>
   <b id="286" Z="196" B="271" E="272" BS="N"/>
-  <b id="287" Z="197" B="272" E="273" Order="2" DoublePosition="Right" BS="N"/>
+  <b id="287" Z="197" B="272" E="273" Order="2" BS="N"/>
   <b id="288" Z="198" B="273" E="274" BS="N"/>
-  <b id="289" Z="199" B="274" E="275" Order="2" DoublePosition="Right" BS="N"/>
+  <b id="289" Z="199" B="274" E="275" Order="2" BS="N"/>
   <b id="290" Z="200" B="275" E="276" BS="N"/>
-  <b id="291" Z="201" B="276" E="277" Order="2" DoublePosition="Right" BS="N"/>
+  <b id="291" Z="201" B="276" E="277" Order="2" BS="N"/>
   <b id="292" Z="202" B="277" E="272" BS="N"/>
   <b id="293" Z="203" B="275" E="278" BS="N"/>
   <b id="294" Z="204" B="278" E="279" BS="N"/>
@@ -281,7 +281,7 @@
 <t id="305" p="127.50 379.09" BoundingBox="127.50 373.24 131.14 380.59" Z="215" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.5" color="0">8</s></t>
 <t id="306" p="151.36 379.09" BoundingBox="151.36 373.24 155.00 380.59" Z="216" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.5" color="0">9</s></t>
 <t id="307" p="93.96 397.26" BoundingBox="93.96 391.41 101.24 398.76" Z="217" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.5" color="0">10</s></t>
-<t id="308" p="89.80 422.19" BoundingBox="89.80 416.34 97.08 423.69" Z="218" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.5" color="0">11</s></t>
+<t id="308" p="91.48 421.97" BoundingBox="91.48 416.12 98.77 423.47" Z="218" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.5" color="0">11</s></t>
 <t id="309" p="56.39 421.97" BoundingBox="56.39 416.12 63.67 423.47" Z="219" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.5" color="0">12</s></t>
 <t id="310" p="99.58 442.39" BoundingBox="99.58 436.54 106.86 443.89" Z="220" InterpretChemically="no" LineHeight="auto"><s font="3" size="6.5" color="0">13</s></t>
 <t id="311" p="203.69 396.63" BoundingBox="203.69 390.33 223.29 398.13" Z="221" InterpretChemically="no" CaptionJustification="Left" Justification="Left" LineHeight="auto"><s font="3" size="7.0" color="0">180.9</s></t>

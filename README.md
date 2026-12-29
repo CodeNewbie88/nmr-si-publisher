@@ -46,9 +46,9 @@ Formatting NMR Supporting Information for *Journal of Natural Products*, *Organi
 | **Zero-Clipping 2D External Traces** | Auto-stages non-ASCII paths, cleanly re-imports raw 1D/2D data, removes stray `Predicted` pages, binds 2D traces before 1D peak picking, and supports Plan A (linear zero-clipping, `0.20–0.22`) and Plan B (`trace_c13_scale_peaks` + `trace_h1_anchor_peak`) when dynamic range exceeds `20:1`. |
 | **ACS-Calibrated 1D Layout** | Matches ACS SI 100% zoom typography (`~8.5 pt` peaks/integrals, `~6.0 pt` axes), keeps 1H integral brackets strictly below baseline, and expands top headroom non-destructively (raw data 100% bitwise unmodified). |
 | **Spectroscopic Artifact Filtering** | Cross-checks shift, integral, and carbon parity and filters `1JCH` breakthrough satellite doublets and HSQC F1 folding artifacts before compiling HMBC correlations. |
-| **Single 5-Panel ACS 1996 `.cdxml`** | Outputs all 5 panels in one file: Panels 1–3 at `14.40 pt` (black unnumbered, black numbered, heteroatom colored-bold), Panel 4 2D correlation diagram (automated collision pre-check + optional `panel4_scale`), and Panel 5 enlarged `1.50×` (`21.60 pt`) with black 13C / blue 1H shifts. |
+| **Single 5-Panel ACS 1996 `.cdxml`** | Outputs all 5 panels in one file with ring-aware `Auto` double bonds (zero ChemDraw outward-bond inversion), heteroatom double-bond trimming, Panel 2/3/5 ring-interior exclusion, Panel 4 collision pre-check + optional `panel4_scale`, Panel 5 `1.50×` (`21.60 pt`) black 13C / blue 1H shifts, and lossless ChemDraw-to-Word sync (`sync_cdxml_to_docx.py`). |
 | **Academic Three-Line Word Tables** | Generates XML-audited `.docx` files (`Times New Roman` + `SimSun`, zero soft breaks, zero outline levels, zero hidden pagination squares) for **Table 1** (new compound, 4–6 columns) and optional **Table 2** (known-compound comparison, including cross-solvent / cross-MHz support). |
-| **Programmatic + Visual Dual QA Gate** | Audits PDF font sizes, 1D solvent-label vector clearance (`≥ 2.5 pt`) & axis edge ticks, 600-dpi 2D clipping anomalies, Panel 4 arrow clearances (`panel4_clearance_audit.json`), Word XML rules, and original-file SHA-256 integrity, plus mandatory high-res visual checks of 300-dpi 1D solvent close-ups, 250-dpi trace strips, and standalone 600-dpi `fig_2d_corr.png`. |
+| **Programmatic + Visual Dual QA Gate** | Audits PDF font sizes, 1D solvent-label vector clearance (`≥ 2.5 pt`) & axis edge ticks, 600-dpi 2D clipping anomalies, CDXML ring double-bond/ring-label/Panel 4 arrow clearances, Word XML rules, and original-file SHA-256 integrity, plus mandatory high-res visual checks of 300-dpi 1D solvent close-ups, 250-dpi trace strips, and standalone 600-dpi `fig_2d_corr.png`. |
 
 ### 1.2 Six-Stage Gated Workflow
 
@@ -282,7 +282,7 @@ If `nmr-si-publisher` saves you time in preparing Supporting Information for a p
   author       = {CodeWong},
   title        = {{nmr-si-publisher}: Publication-Grade Headless NMR Supporting Information and Structure-Assignment Agent Skill},
   year         = {2026},
-  version      = {1.3.1},
+  version      = {1.4.0},
   license      = {MIT},
   url          = {https://github.com/CodeNewbie88/nmr-si-publisher}
 }

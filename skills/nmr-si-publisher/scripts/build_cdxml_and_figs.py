@@ -559,6 +559,116 @@ def compute_panel5_bounds(struct_cfg, scale):
     return min(xs_b), max(xs_b), min(ys_b), max(ys_b), cap_dy
 
 
+def find_small_rings(atom_keys, bonds, max_size=6):
+    """Detect chordless 3..max_size membered small rings on a molecular graph."""
+    key_list = list(atom_keys)
+    order_idx = {k: i for i, k in enumerate(key_list)}
+    adj = {k: [] for k in key_list}
+    adj_set = {k: set() for k in key_list}
+    for b in bonds:
+        u, v = b["b"], b["e"]
+        if u in adj and v in adj and u != v:
+            if v not in adj_set[u]:
+                adj[u].append(v)
+                adj_set[u].add(v)
+            if u not in adj_set[v]:
+                adj[v].append(u)
+                adj_set[v].add(u)
+
+    rings, seen = [], set()
+    for start in key_list:
+        start_i = order_idx[start]
+        stack = [(start, [start])]
+        while stack:
+            curr, path = stack.pop()
+            for nb in adj[curr]:
+                if nb == start and len(path) >= 3:
+                    key = frozenset(path)
+                    if key not in seen:
+                        # Chordless check: no bond between non-adjacent ring vertices
+                        k = len(path)
+                        has_chord = False
+                        for i in range(k):
+                            for j in range(i + 2, k):
+                                if i == 0 and j == k - 1:
+                                    continue
+                                if path[j] in adj_set[path[i]]:
+                                    has_chord = True
+                                    break
+                            if has_chord:
+                                break
+                        if not has_chord:
+                            seen.add(key)
+                            rings.append(list(path))
+                elif nb not in path and len(path) < max_size and order_idx[nb] > start_i:
+                    stack.append((nb, path + [nb]))
+    rings.sort(key=len)
+    return rings
+
+
+def bond_smallest_ring(b_key, e_key, rings):
+    """Return the smallest 3..6-membered ring containing both endpoints of bond (b_key, e_key), or None."""
+    for r in rings:
+        if b_key in r and e_key in r:
+            return r
+    return None
+
+
+def _point_in_polygon(px, py, poly):
+    """Ray-casting point-in-polygon check; returns True if (px, py) lies strictly inside poly."""
+    n = len(poly)
+    if n < 3:
+        return False
+    inside = False
+    x1, y1 = poly[-1]
+    for x2, y2 in poly:
+        if ((y1 > py) != (y2 > py)) and (px < (x2 - x1) * (py - y1) / (y2 - y1 + 1e-18) + x1):
+            inside = not inside
+        x1, y1 = x2, y2
+    return inside
+
+
+def _rect_to_rect_dist(r1, r2):
+    dx = max(r2[0] - r1[2], r1[0] - r2[2], 0.0)
+    dy = max(r2[1] - r1[3], r1[1] - r2[3], 0.0)
+    return math.hypot(dx, dy)
+
+
+def _segment_to_rect_dist_2d(p1, p2, rect):
+    """Exact Euclidean distance from segment (p1, p2) to axis-aligned rect (x0, y0, x1, y1)."""
+    x0, y0, x1, y1 = rect
+    ax, ay = p1
+    bx, by = p2
+    dx, dy = bx - ax, by - ay
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, ax - x0), (dx, x1 - ax), (-dy, ay - y0), (dy, y1 - ay)):
+        if abs(p) < 1e-12:
+            if q < 0.0:
+                break
+        else:
+            t = q / p
+            if p < 0.0:
+                if t > t1:
+                    break
+                if t > t0:
+                    t0 = t
+            else:
+                if t < t0:
+                    break
+                if t < t1:
+                    t1 = t
+    else:
+        return 0.0
+
+    best = min(_point_to_rect_dist(ax, ay, x0, y0, x1, y1),
+               _point_to_rect_dist(bx, by, x0, y0, x1, y1))
+    for cx, cy in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+        d = _point_to_segment_dist(cx, cy, ax, ay, bx, by)
+        if d < best:
+            best = d
+    return best
+
+
 def build_fragment_xml(idg, zgen, struct_cfg, comp_label, ox, oy, mode, scale_override=None):
     """
     mode:
@@ -572,6 +682,7 @@ def build_fragment_xml(idg, zgen, struct_cfg, comp_label, ox, oy, mode, scale_ov
     atoms = struct_cfg["atoms"]
     bonds = struct_cfg["bonds"]
     atom_pos = {a["key"]: (float(a["x"]), float(a["y"])) for a in atoms}
+    rings = find_small_rings([a["key"] for a in atoms], bonds, max_size=6)
     scale = get_panel_scale(struct_cfg, mode, scale_override)
 
     frag_id = idg.next()
@@ -631,7 +742,12 @@ def build_fragment_xml(idg, zgen, struct_cfg, comp_label, ox, oy, mode, scale_ov
         order = int(b.get("order", 1))
         if order != 1:
             attrs.append(f'Order="{order}"')
-            if b.get("double_pos"):
+            in_ring = (order == 2 and bond_smallest_ring(b["b"], b["e"], rings) is not None)
+            # CRITICAL ChemDraw CDXML rule: NEVER emit DoublePosition="Left"/"Right" on 3-6 membered
+            # ring double bonds (CDXML uses Cartesian y-up so screen-Right draws OUTSIDE the ring in
+            # ChemDraw 14/18/20+!). Omitting DoublePosition lets ChemDraw's native ring engine keep
+            # every ring double bond strictly inside the ring.
+            if not in_ring and b.get("double_pos"):
                 attrs.append(f'DoublePosition="{b["double_pos"]}"')
         if b.get("stereo") == "Wedged":
             attrs.append('Display="WedgeBegin"')
@@ -912,8 +1028,19 @@ def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode, scale_over
     bonds = struct_cfg["bonds"]
     atom_map = {a["key"]: a for a in atoms}
     atom_pos = {a["key"]: (float(a["x"]), float(a["y"])) for a in atoms}
+    rings = find_small_rings([a["key"] for a in atoms], bonds, max_size=6)
     scale = get_panel_scale(struct_cfg, mode, scale_override)
     B_LEN = 14.40
+
+    def ring_inward_sgn(b_rec, p1, p2):
+        r = bond_smallest_ring(b_rec["b"], b_rec["e"], rings)
+        if r is None:
+            return None
+        rcx = sum(ox + atom_pos[k][0] * scale for k in r) / len(r)
+        rcy = sum(oy + atom_pos[k][1] * scale for k in r) / len(r)
+        dx_r, dy_r = p2[0] - p1[0], p2[1] - p1[1]
+        cross = dx_r * (rcy - p1[1]) - dy_r * (rcx - p1[0])
+        return 1.0 if cross > 0.0 else -1.0
 
     cosy_edges = []
     for b in bonds:
@@ -923,8 +1050,10 @@ def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode, scale_over
         a1, a2 = atom_map[b["b"]], atom_map[b["e"]]
         p1 = (ox + float(a1["x"]) * scale, oy + float(a1["y"]) * scale)
         p2 = (ox + float(a2["x"]) * scale, oy + float(a2["y"]) * scale)
-        t1 = 5.4 if (int(a1.get("element", 6)) != 6 or a1.get("label")) else 0.0
-        t2 = 5.4 if (int(a2.get("element", 6)) != 6 or a2.get("label")) else 0.0
+        has_h1 = (int(a1.get("element", 6)) != 6 or bool(a1.get("label")))
+        has_h2 = (int(a2.get("element", 6)) != 6 or bool(a2.get("label")))
+        t1 = 5.6 if has_h1 else 0.0
+        t2 = 5.6 if has_h2 else 0.0
         q1, q2 = trim_segment(p1, p2, t1, t2)
         dx, dy = p2[0] - p1[0], p2[1] - p1[1]
         L = math.hypot(dx, dy)
@@ -933,22 +1062,26 @@ def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode, scale_over
         sep = (L * 0.17) if abs(scale - 1.0) > 1e-6 else (B_LEN * 0.18)
         order = int(b.get("order", 1))
         dpos = b.get("double_pos", "Center")
+        inward_sgn = ring_inward_sgn(b, p1, p2) if order == 2 else None
 
         sh = page.new_shape()
         if order == 1:
             sh.draw_line(fitz.Point(*q1), fitz.Point(*q2))
             sh.finish(color=(0, 0, 0), width=0.65, lineCap=1)
         elif order == 2:
-            if dpos == "Center":
+            if inward_sgn is None and dpos == "Center":
                 half = sep / 2.0
                 sh.draw_line(fitz.Point(q1[0] + nx * half, q1[1] + ny * half),
                              fitz.Point(q2[0] + nx * half, q2[1] + ny * half))
                 sh.draw_line(fitz.Point(q1[0] - nx * half, q1[1] - ny * half),
                              fitz.Point(q2[0] - nx * half, q2[1] - ny * half))
             else:
-                sgn = 1.0 if dpos == "Right" else -1.0
+                sgn = inward_sgn if inward_sgn is not None else (1.0 if dpos == "Right" else -1.0)
                 sh.draw_line(fitz.Point(*q1), fitz.Point(*q2))
-                s1, s2 = trim_segment(p1, p2, 2.0 * scale, 2.0 * scale)
+                # Trim offset secondary pi-bond by heteroatom clearance (+0.6 pt beyond main bond trim)
+                st1 = max(t1 + 0.6, 2.0 * scale) if has_h1 else (2.0 * scale)
+                st2 = max(t2 + 0.6, 2.0 * scale) if has_h2 else (2.0 * scale)
+                s1, s2 = trim_segment(p1, p2, st1, st2)
                 sh.draw_line(fitz.Point(s1[0] + sgn * nx * sep, s1[1] + sgn * ny * sep),
                              fitz.Point(s2[0] + sgn * nx * sep, s2[1] + sgn * ny * sep))
             sh.finish(color=(0, 0, 0), width=0.65, lineCap=1)
@@ -966,20 +1099,25 @@ def draw_structure_vector(page, struct_cfg, comp_label, ox, oy, mode, scale_over
             a1, a2 = atom_map[b["b"]], atom_map[b["e"]]
             p1 = (ox + float(a1["x"]) * scale, oy + float(a1["y"]) * scale)
             p2 = (ox + float(a2["x"]) * scale, oy + float(a2["y"]) * scale)
-            t1 = 5.4 if (int(a1.get("element", 6)) != 6 or a1.get("label")) else 0.0
-            t2 = 5.4 if (int(a2.get("element", 6)) != 6 or a2.get("label")) else 0.0
+            has_h1 = (int(a1.get("element", 6)) != 6 or bool(a1.get("label")))
+            has_h2 = (int(a2.get("element", 6)) != 6 or bool(a2.get("label")))
+            t1 = 5.6 if has_h1 else 0.0
+            t2 = 5.6 if has_h2 else 0.0
             q1, q2 = trim_segment(p1, p2, t1, t2)
             shc = page.new_shape()
             shc.draw_line(fitz.Point(*q1), fitz.Point(*q2))
             shc.finish(color=(1.0, 0.0, 0.0), width=2.0, lineCap=1, lineJoin=1)
             shc.commit()
-            if int(b.get("order", 1)) == 2 and b.get("double_pos") in ("Left", "Right"):
+            inward_sgn = ring_inward_sgn(b, p1, p2) if int(b.get("order", 1)) == 2 else None
+            if int(b.get("order", 1)) == 2 and (inward_sgn is not None or b.get("double_pos") in ("Left", "Right")):
                 dx, dy = p2[0] - p1[0], p2[1] - p1[1]
                 L = math.hypot(dx, dy)
                 nx, ny = -dy / L, dx / L
-                sgn = 1.0 if b["double_pos"] == "Right" else -1.0
+                sgn = inward_sgn if inward_sgn is not None else (1.0 if b["double_pos"] == "Right" else -1.0)
                 sep = (L * 0.17) if abs(scale - 1.0) > 1e-6 else (B_LEN * 0.18)
-                s1, s2 = trim_segment(p1, p2, 2.2 * scale, 2.2 * scale)
+                st1 = max(t1 + 0.6, 2.2 * scale) if has_h1 else (2.2 * scale)
+                st2 = max(t2 + 0.6, 2.2 * scale) if has_h2 else (2.2 * scale)
+                s1, s2 = trim_segment(p1, p2, st1, st2)
                 shp = page.new_shape()
                 shp.draw_line(fitz.Point(s1[0] + sgn * nx * sep, s1[1] + sgn * ny * sep),
                               fitz.Point(s2[0] + sgn * nx * sep, s2[1] + sgn * ny * sep))
@@ -1102,6 +1240,244 @@ def draw_shift_legend_vector(page, lx, ly):
     tw2.write_text(page, color=(0.0, 0.0, 1.0))
 
 
+def audit_label_placements(struct_cfg):
+    """Pure-geometry pre-check for Panels 2/3 & Panel 5 carbon numbers, chemical shifts,
+    and heteroatom double-bond secondary line clearance:
+      1) Ring-interior exclusion (ray-casting inside 3-6 membered rings unless allow_inside_ring=True)
+      2) Label-to-bond clearance >= 1.0 pt (including offset secondary double-bond lines!)
+      3) Label-to-label / label-to-heteroatom clearance >= 0.8 pt
+      4) Heteroatom ink-box vs secondary double-bond clearance (zero intrusion)."""
+    atoms = struct_cfg["atoms"]
+    bonds = struct_cfg["bonds"]
+    atom_map = {a["key"]: a for a in atoms}
+    atom_pos = {a["key"]: (float(a["x"]), float(a["y"])) for a in atoms}
+    rings = find_small_rings([a["key"] for a in atoms], bonds, max_size=6)
+    p5_scale = get_panel_scale(struct_cfg, "black_num_shifts")
+    shifts_p5, is_explicit_p5 = get_panel5_shifts(struct_cfg)
+
+    violations = []
+    counts = {
+        "labels_inside_ring": 0,
+        "label_bond_collisions": 0,
+        "label_overlaps": 0,
+        "hetero_double_bond_collisions": 0,
+    }
+
+    panel_specs = [("Panels 2/3", 1.0, False)]
+    if shifts_p5:
+        panel_specs.append(("Panel 5", p5_scale, True))
+
+    B_LEN = 14.40
+    for panel_name, scale, include_shifts in panel_specs:
+        # 1. Build scaled 3-6 membered ring polygons
+        ring_polys = [
+            [(atom_pos[k][0] * scale, atom_pos[k][1] * scale) for k in r]
+            for r in rings
+        ]
+
+        # 2. Build rendered bond segments (single, primary double, secondary double, triple)
+        bond_segs = []
+        secondary_segs = []
+        for b in bonds:
+            a1, a2 = atom_map[b["b"]], atom_map[b["e"]]
+            p1 = (float(a1["x"]) * scale, float(a1["y"]) * scale)
+            p2 = (float(a2["x"]) * scale, float(a2["y"]) * scale)
+            has_h1 = (int(a1.get("element", 6)) != 6 or bool(a1.get("label")))
+            has_h2 = (int(a2.get("element", 6)) != 6 or bool(a2.get("label")))
+            t1 = 5.6 if has_h1 else 0.0
+            t2 = 5.6 if has_h2 else 0.0
+            q1, q2 = trim_segment(p1, p2, t1, t2)
+            dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+            L = math.hypot(dx, dy)
+            if L < 1e-6:
+                continue
+            nx, ny = -dy / L, dx / L
+            sep = (L * 0.17) if abs(scale - 1.0) > 1e-6 else (B_LEN * 0.18)
+            order = int(b.get("order", 1))
+            dpos = b.get("double_pos", "Center")
+            bname = f'{b["b"]}-{b["e"]}'
+            if order == 1:
+                bond_segs.append((bname, q1, q2))
+            elif order == 2:
+                r = bond_smallest_ring(b["b"], b["e"], rings)
+                if r is None and dpos == "Center":
+                    half = sep / 2.0
+                    s_a1 = (q1[0] + nx * half, q1[1] + ny * half)
+                    s_a2 = (q2[0] + nx * half, q2[1] + ny * half)
+                    s_b1 = (q1[0] - nx * half, q1[1] - ny * half)
+                    s_b2 = (q2[0] - nx * half, q2[1] - ny * half)
+                    bond_segs.append((bname + " (double)", s_a1, s_a2))
+                    bond_segs.append((bname + " (double)", s_b1, s_b2))
+                else:
+                    if r is not None:
+                        rcx = sum(atom_pos[k][0] * scale for k in r) / len(r)
+                        rcy = sum(atom_pos[k][1] * scale for k in r) / len(r)
+                        cross = dx * (rcy - p1[1]) - dy * (rcx - p1[0])
+                        sgn = 1.0 if cross > 0.0 else -1.0
+                    else:
+                        sgn = 1.0 if dpos == "Right" else -1.0
+                    bond_segs.append((bname + " (double primary)", q1, q2))
+                    st1 = max(t1 + 0.6, 2.0 * scale) if has_h1 else (2.0 * scale)
+                    st2 = max(t2 + 0.6, 2.0 * scale) if has_h2 else (2.0 * scale)
+                    s1, s2 = trim_segment(p1, p2, st1, st2)
+                    p_sec1 = (s1[0] + sgn * nx * sep, s1[1] + sgn * ny * sep)
+                    p_sec2 = (s2[0] + sgn * nx * sep, s2[1] + sgn * ny * sep)
+                    bond_segs.append((bname + " (double secondary)", p_sec1, p_sec2))
+                    secondary_segs.append((bname, p_sec1, p_sec2))
+            elif order == 3:
+                bond_segs.append((bname + " (triple)", q1, q2))
+                bond_segs.append((bname + " (triple)", (q1[0] + nx * sep, q1[1] + ny * sep), (q2[0] + nx * sep, q2[1] + ny * sep)))
+                bond_segs.append((bname + " (triple)", (q1[0] - nx * sep, q1[1] - ny * sep), (q2[0] - nx * sep, q2[1] - ny * sep)))
+
+        # 3. Build heteroatom label true ink boxes
+        hetero_boxes = []
+        for a in atoms:
+            lbl = a.get("label")
+            if not lbl:
+                continue
+            ax, ay = float(a["x"]) * scale, float(a["y"]) * scale
+            runs = split_formula_runs(lbl)
+            total_w = sum(FONT_ARIAL_BD.text_length(s, fontsize=10.0 * (0.72 if sub else 1.0)) for s, sub in runs)
+            align = a.get("align", "Left")
+            if align == "Right":
+                last_w = FONT_ARIAL_BD.text_length(lbl[-1], fontsize=10.0)
+                x0 = ax + last_w / 2.0 - total_w
+            elif align == "Center":
+                x0 = ax - total_w / 2.0
+            else:
+                first_w = FONT_ARIAL_BD.text_length(lbl[0], fontsize=10.0)
+                x0 = ax - first_w / 2.0
+            hb = (x0, ay - 3.6, x0 + total_w, ay + 3.6)
+            hetero_boxes.append((f'hetero:{a["key"]}({lbl})', hb))
+
+        # Check secondary double-bond lines vs heteroatom ink boxes
+        for bname, sp1, sp2 in secondary_segs:
+            for hname, hb in hetero_boxes:
+                d = _segment_to_rect_dist_2d(sp1, sp2, hb)
+                if d < 0.5:
+                    counts["hetero_double_bond_collisions"] += 1
+                    violations.append({
+                        "type": "hetero_double_bond_collision",
+                        "panel": panel_name,
+                        "bond": bname,
+                        "heteroatom": hname,
+                        "min_dist_pt": round(d, 2),
+                        "message": f"{panel_name}: secondary double bond {bname} intrudes on {hname} (dist={d:.2f} pt < 0.5 pt)",
+                    })
+
+        # 4. Collect carbon number & shift true ink boxes
+        label_items = []
+        cn_fs = float(struct_cfg.get("panel5_carbon_num_size", 6.5)) if include_shifts else 6.0
+        for cn in struct_cfg.get("carbon_numbers", []):
+            txt = str(cn["text"])
+            nx_c, ny_c = resolve_carbon_number_pt(struct_cfg, atom_pos, cn, scale)
+            w = FONT_ARIAL.text_length(txt, fontsize=cn_fs)
+            hh = cn_fs * 0.36
+            rect = (nx_c - w / 2.0, ny_c - hh, nx_c + w / 2.0, ny_c + hh)
+            label_items.append({
+                "kind": "carbon_number",
+                "text": txt,
+                "cx": nx_c, "cy": ny_c, "rect": rect,
+                "allow_inside_ring": bool(cn.get("allow_inside_ring", False)),
+            })
+
+        if include_shifts:
+            def_sh_fs = float(struct_cfg.get("panel5_shift_size", 7.0 if scale > 1.05 else 6.5))
+            for sh in shifts_p5:
+                txt = str(sh["text"])
+                sx, sy = resolve_shift_pt(struct_cfg, atom_pos, sh, scale, is_explicit_p5)
+                fs = float(sh.get("size", def_sh_fs))
+                w = FONT_ARIAL.text_length(txt, fontsize=fs)
+                hh = fs * 0.36
+                align = sh.get("align", "Center")
+                if align == "Right":
+                    x0, x1 = sx - w, sx
+                elif align == "Left":
+                    x0, x1 = sx, sx + w
+                else:
+                    x0, x1 = sx - w / 2.0, sx + w / 2.0
+                rect = (x0, sy - hh, x1, sy + hh)
+                label_items.append({
+                    "kind": f'shift_{str(sh.get("kind", "C")).upper()}',
+                    "text": txt,
+                    "cx": 0.5 * (x0 + x1), "cy": sy, "rect": rect,
+                    "allow_inside_ring": bool(sh.get("allow_inside_ring", False)),
+                })
+
+        # Check 1: Ring-interior exclusion
+        for it in label_items:
+            if it["allow_inside_ring"]:
+                continue
+            for r_idx, poly in enumerate(ring_polys):
+                if _point_in_polygon(it["cx"], it["cy"], poly):
+                    counts["labels_inside_ring"] += 1
+                    violations.append({
+                        "type": "label_inside_ring",
+                        "panel": panel_name,
+                        "kind": it["kind"],
+                        "text": it["text"],
+                        "ring_index": r_idx,
+                        "center": [round(it["cx"], 2), round(it["cy"], 2)],
+                        "message": f"{panel_name}: {it['kind']} '{it['text']}' center ({it['cx']:.1f}, {it['cy']:.1f}) lies inside small ring #{r_idx}; move outside the ring.",
+                    })
+                    break
+
+        # Check 2: Bond & double-bond secondary line clearance >= 1.0 pt
+        for it in label_items:
+            best_d = float("inf")
+            best_b = None
+            for bname, bp1, bp2 in bond_segs:
+                d = _segment_to_rect_dist_2d(bp1, bp2, it["rect"])
+                if d < best_d:
+                    best_d = d
+                    best_b = bname
+            if best_d < 1.0:
+                counts["label_bond_collisions"] += 1
+                violations.append({
+                    "type": "label_bond_collision",
+                    "panel": panel_name,
+                    "kind": it["kind"],
+                    "text": it["text"],
+                    "bond": best_b,
+                    "min_dist_pt": round(best_d, 2),
+                    "message": f"{panel_name}: {it['kind']} '{it['text']}' too close to bond {best_b} (dist={best_d:.2f} pt < 1.0 pt).",
+                })
+
+        # Check 3: Label-to-label & label-to-heteroatom clearance >= 0.8 pt
+        for i in range(len(label_items)):
+            for j in range(i + 1, len(label_items)):
+                d = _rect_to_rect_dist(label_items[i]["rect"], label_items[j]["rect"])
+                if d < 0.8:
+                    counts["label_overlaps"] += 1
+                    violations.append({
+                        "type": "label_overlap",
+                        "panel": panel_name,
+                        "a": f"{label_items[i]['kind']}:{label_items[i]['text']}",
+                        "b": f"{label_items[j]['kind']}:{label_items[j]['text']}",
+                        "min_dist_pt": round(d, 2),
+                        "message": f"{panel_name}: '{label_items[i]['text']}' overlaps/crowds '{label_items[j]['text']}' (dist={d:.2f} pt < 0.8 pt).",
+                    })
+            for hname, hb in hetero_boxes:
+                d = _rect_to_rect_dist(label_items[i]["rect"], hb)
+                if d < 0.8:
+                    counts["label_overlaps"] += 1
+                    violations.append({
+                        "type": "label_hetero_overlap",
+                        "panel": panel_name,
+                        "a": f"{label_items[i]['kind']}:{label_items[i]['text']}",
+                        "b": hname,
+                        "min_dist_pt": round(d, 2),
+                        "message": f"{panel_name}: '{label_items[i]['text']}' overlaps/crowds {hname} (dist={d:.2f} pt < 0.8 pt).",
+                    })
+
+    return {
+        "ok": len(violations) == 0,
+        "ring_count": len(rings),
+        **counts,
+        "violations": violations,
+    }
+
+
 def auto_crop_png(src_path, dst_path, pad=24):
     im = Image.open(src_path).convert("RGB")
     arr = np.asarray(im)
@@ -1142,6 +1518,18 @@ def build_from_config(cfg, out_cdxml_path, out_fig_dir):
         print(f"Panel 4 geometry clearance audit OK (arrows={p4_audit['arrow_count']}, panel4_scale={panel4_scale}, collisions=0, warnings={len(p4_audit['warnings'])}).")
     for w in p4_audit["warnings"]:
         print(f"  [PANEL 4 WARN] {w['message']}")
+
+    # Run automated Panels 2/3 & Panel 5 label ring-exclusion, bond clearance, and heteroatom double-bond audit
+    lbl_audit = audit_label_placements(struct_cfg)
+    lbl_audit_path = os.path.join(out_fig_dir, "label_clearance_audit.json")
+    with open(lbl_audit_path, "w", encoding="utf-8") as lf:
+        json.dump(lbl_audit, lf, ensure_ascii=False, indent=2)
+    if lbl_audit["violations"]:
+        print(f"[LABEL PLACEMENT ALERT] {len(lbl_audit['violations'])} violation(s) detected:")
+        for v in lbl_audit["violations"]:
+            print(f"  - {v['message']}")
+    else:
+        print(f"Panels 2/3/5 label placement audit OK (rings={lbl_audit['ring_count']}, inside_ring=0, bond_collisions=0, overlaps=0, hetero_dbl_collisions=0).")
 
     xs = [float(a["x"]) for a in struct_cfg["atoms"]]
     ys = [float(a["y"]) for a in struct_cfg["atoms"]]

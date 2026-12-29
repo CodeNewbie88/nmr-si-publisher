@@ -100,12 +100,13 @@ Read detailed style parameters from [references/nmr_style_spec.md](./references/
 
 #### 3B. Standardized ChemDraw (`.cdxml`) & 600 dpi Structure Figures
 Run [scripts/build_cdxml_and_figs.py](./scripts/build_cdxml_and_figs.py) using the verified atom coordinates, bonds, numbering, heteroatom colors, 2D correlations, and chemical shifts from `job.json`:
-- Generates ONE consolidated `<Name>-结构式.cdxml` (Panels 1–4 strictly ACS Document 1996: `BondLength=14.40`, `LineWidth=0.60`, `BoldWidth=2`, `BondSpacing=18`, `Arial 10 pt` atom labels, `Arial 6 pt` black carbon numbers, no terminal `CH3`) containing **5 neatly spaced panels** in a 2-column × 3-row portrait layout:
+- Generates ONE consolidated `<Name>-结构式.cdxml` (Panels 1–4 strictly ACS Document 1996: `BondLength=14.40`, `LineWidth=0.60`, `BoldWidth=2`, `BondSpacing=18`, `Arial 10 pt` atom labels, `Arial 6 pt` black carbon numbers, no terminal `CH3`; **all 3–6 membered ring double bonds omit `DoublePosition` (`Auto`)** so ChemDraw 14/18/20+ renders them strictly inside the ring, while PyMuPDF orients ring double bonds inward via ring centroid and trims heteroatom double-bond secondary lines by `>= t_hetero + 0.6 pt`) containing **5 neatly spaced panels** in a 2-column × 3-row portrait layout:
   1. Pure black unnumbered (for SI spectra, `14.40 pt`)
   2. Pure black carbon-numbered (for backup/future use, `14.40 pt`)
   3. Heteroatom colored-bold numbered (`O` red bold, `N` blue bold, `S`/`Cl`/`Br`/`F`/`I`/`P` distinct readable bold colors — see [references/cdxml_and_word_spec.md](./references/cdxml_and_word_spec.md), `14.40 pt`)
   4. 2D key correlation diagram (red bold `COSY` bonds, blue curved `HMBC` arrows routed via open-bay concave side first, optional magenta dashed double-headed `NOESY`/`ROESY` arrows, and warning-free legend; supports optional `panel4_scale = 1.15–1.35` on compact skeletons and runs automated pure-geometry arc/bond/label/crossing collision pre-check writing `panel4_clearance_audit.json`)
   5. Pure black carbon-numbered structure **with chemical shift annotations** next to corresponding atoms — **independently enlarged by `panel5_scale` (default `1.50` -> `21.60 pt` bonds, 2.25× local area around each atom)** so multi-character `13C` shifts and stacked `1H` shifts never crowd or collide: carbon numbers at `Arial 6.5 pt` anchored tightly to their nearest carbon vertex (`~1.125×` local offset), **13C shifts in black** (`color="0"`, 1 decimal) and **1H shifts in blue** (`color="8"`, 2 decimals) at default `Arial 7.0 pt` (`InterpretChemically="no"`, with optional `panel5_shift_annotations` override), accompanied by a compact `13C shift (ppm)` / `1H shift (ppm)` color key and auto-adjusted Row 3 / page bounds.
+- Automatically runs `audit_label_placements()` across Panels 2, 3, and 5 (writing `label_clearance_audit.json`) to block ring-interior carbon numbers/shifts, `< 1.0 pt` bond/double-bond overlaps, `< 0.8 pt` label collisions, and heteroatom secondary double-bond intrusions.
 - Vector-renders crisp 600 dpi PNGs of panels 3 and 4 for embedding into the assignment Word document, plus a 300 dpi 5-panel QA preview (`preview_cdxml_5panel.png`).
 
 #### 3C. Vector SI PDF, SI Word, and Three-Line Assignment Word
@@ -142,8 +143,10 @@ Run [scripts/qa_verify_outputs.py](./scripts/qa_verify_outputs.py), then perform
    - **1D Solvent Label Vector/Text Clearance Gate & Axis Edge Tick Anti-Clipping Check**: `qa_verify_outputs.py` computes exact Euclidean distance from every stroked spectrum curve/bar to the 1D solvent annotation union bbox (including trailing italic `d` and subscript digits) and blocks `ok: true` whenever any vector segment or nearby text intrudes within `2.5 pt` (`~0.88 mm`); automatically exports 300-dpi `qa_p<N>_solvent_zoom.png` crops and flags clipped leftmost/rightmost 1D horizontal axis major tick digits (e.g., `.0` or `00` from insufficient `zoom_x` edge padding).
    - **2D PNG Dimension Consistency & Clipping Anomaly Check**: Compare trimmed pixel widths and heights of all 600-dpi 2D PNGs (`单张高清谱图/Figure_S*_<2D>.png`). Any single 2D image significantly wider/taller than sibling 2D spectra on the same canvas (deviation `> 25 px`) automatically raises a **2D trace-clipping alert**.
    - **Panel 4 2D Arrow Geometric Clearance Gate**: `qa_verify_outputs.py` reads `panel4_clearance_audit.json` (pass `--fig-dir` when figures live in scratch) and blocks `ok: true` if ANY HMBC/NOESY arrow collides with a chemical bond (`< 1.8 pt` single / `< 2.4 pt` COSY or double), overlaps a heteroatom label (`< 1.8 pt`), or crosses another arrow (`< 1.5 pt`).
+   - **CDXML Ring Double-Bond, Ring-Interior Label & Heteroatom Clearance Gates**: `qa_verify_outputs.py` directly audits the delivered `.cdxml` via `audit_cdxml_geometry()` (blocking any 3–6 membered ring double bond pointing outward in ChemDraw Cartesian coordinates and any carbon number/shift label inside a 3–6 membered ring) and checks `label_clearance_audit.json` (`hetero_double_bond_collisions == 0`, `labels_inside_ring == 0`, `label_bond_collisions == 0`, `label_overlaps == 0`).
    - Word XML compliance audit = `0` violations across both `.docx` files.
    - `.cdxml` XML well-formedness verified.
+   - **Windows PowerShell 5.1 Word COM Preview Pitfall**: Whenever exporting `.docx` pages via Word COM for visual inspection, always copy Chinese-named `.docx` files to a pure-ASCII temp path and write `.ps1` scripts with UTF-8 BOM (`encoding="utf-8-sig"`) to prevent PowerShell 5.1 Chinese filename mojibake (`COMException`).
    - Numerical parity: every `δC`/`δH` in Table 1/2 matches `.mnova` peaks and ChemDraw annotations.
 2. **Mandatory Multimodal Visual Inspection**:
    - Inspect EVERY page of `<Name>-SI谱图样稿.pdf`.
@@ -164,6 +167,28 @@ Run [scripts/qa_verify_outputs.py](./scripts/qa_verify_outputs.py), then perform
    - **Chemical shift / spectroscopic data conflict** -> **STOP immediately**, do NOT guess, and report the exact conflict to the user.
 
 Only after ALL Stage 5 checks pass, report completion and provide clickable links to the delivery directory and every generated file.
+
+---
+
+## Incremental User-Edit Sync Mode (Lossless ChemDraw -> Word Update)
+
+When a user has **manually edited** the delivered `<Name>-结构式.cdxml` in ChemDraw (e.g., fine-tuning Panel 4 HMBC/NOESY arrow arcs) and/or **manually edited** text, table cells, or footnotes in `<Name>-信号归属.docx`, **NEVER regenerate from an old `job.json` (which would overwrite user edits!)**. Instead, invoke [scripts/sync_cdxml_to_docx.py](./scripts/sync_cdxml_to_docx.py):
+
+```powershell
+# Single compound lossless sync (optional --fix-ring-double-pos & --export-word-preview)
+python "<skill_dir>/scripts/sync_cdxml_to_docx.py" `
+  --cdxml "<dir>/<Name>-结构式.cdxml" `
+  --docx "<dir>/<Name>-信号归属.docx" `
+  --fix-ring-double-pos --export-word-preview
+
+# Batch directory scan
+python "<skill_dir>/scripts/sync_cdxml_to_docx.py" --root-dir "<batch_dir>" --fix-ring-double-pos
+```
+
+Safeguards enforced automatically:
+1. Checks Word/WPS file locks (`~$` lock file + write probe) and aborts with exit code `2` if open; backs up disk `.cdxml` and `.docx` into a temp/scratch backup directory first.
+2. Directly parses disk `.cdxml` (ignoring legacy `<graphic SupersededBy="...">` ghosts), verifies curved-arrow endpoint error `<= 0.10 pt`, applies ring-inward double bonds + heteroatom secondary-line trimming, and renders 600-dpi `fig_numbered_colored.png` and `fig_2d_corr.png`.
+3. Performs in-place ZIP media replacement of `word/media/image1.png` (and `image2.png` if present, gracefully supporting 1-image Table 2 docs) with aspect-ratio-matched `wp:extent`/`a:ext` capped at `5.6 in`, leaving all paragraphs, tables, footnotes, and user manual edits byte-for-byte untouched, followed by the 6-counter Word XML hygiene check.
 
 ---
 
